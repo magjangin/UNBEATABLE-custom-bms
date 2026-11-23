@@ -19,26 +19,36 @@ public sealed class BmsChart
     public Dictionary<int, Dictionary<string, string>> Measures = new();
 
     // Cell width in characters for measure-data slot codes. Standard BMS is fixed at 2 (base36),
-    // but the custom hwa editor supports variable width - see docs/BMS_PARSING.md "가변 셀 폭":
+    // but the custom hwa editor supports variable width:
     // width = the longest #WAVxxx declaration id in the whole chart (minimum 2).
+    // (The old docs/BMS_PARSING.md reference no longer exists in this repo.)
     public int CellWidth = 2;
 
     public int MaxMeasure => Measures.Count == 0 ? 0 : Measures.Keys.Max();
 
-    public IEnumerable<string> GetChannel(int measure, string channel)
+    public IReadOnlyList<string> GetChannel(int measure, string channel)
     {
         if (Measures.TryGetValue(measure, out var chans) && chans.TryGetValue(channel, out var raw))
             return Tokenize(raw, CellWidth);
         return Array.Empty<string>();
     }
 
-    public static IEnumerable<string> Tokenize(string raw, int width)
+    // Materialized (not an iterator) so callers can index/Count it without re-tokenizing.
+    public static string[] Tokenize(string raw, int width)
     {
-        for (int i = 0; i + width <= raw.Length; i += width)
-            yield return raw.Substring(i, width);
+        int count = raw.Length / width;
+        var result = new string[count];
+        for (int i = 0; i < count; i++)
+            result[i] = raw.Substring(i * width, width);
+        return result;
     }
 
-    public static bool IsEmptyToken(string token) => token.All(c => c == '0');
+    public static bool IsEmptyToken(string token)
+    {
+        foreach (char c in token)
+            if (c != '0') return false;
+        return true;
+    }
 }
 
 public readonly record struct BmsNote(int Measure, double Fraction, int Channel, string WavId);
