@@ -21,7 +21,9 @@ public sealed class BmsTiming
         double currentBpm = chart.InitialBpm;
         BpmTimeline.Add((0.0, currentBpm));
 
-        for (int measure = 0; measure <= chart.MaxMeasure; measure++)
+        int lastMeasure = chart.MaxMeasure;
+
+        for (int measure = 0; measure <= lastMeasure; measure++)
         {
             double lengthRatio = GetMeasureLengthRatio(chart, measure);
             _measureLengthRatio[measure] = lengthRatio;

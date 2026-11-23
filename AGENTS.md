@@ -72,7 +72,12 @@
 
 ## 5. 시도했다가 실패한 것들 (Dead Ends)
 
-- 남아 있는 실패 기록이 없다(**미확인**). 막힌 방법이 생기면 원인(크래시, 스트리핑된 BCL, 타입 불일치 등)과 함께 여기에 적을 것.
+- 기록된 실패 사례 없음.
+- 2026-11-23 감사 결과(코드로 드러나지 않는 사실):
+  - `BmsToUnbeatable/`(CLI)과 `UNBEATABLE custom mode/`(모드)는 `BmsChart/BmsParser/BmsTiming/UnbeatableExporter`를 **복사본으로 따로 보유**하며 이미 갈라져 있다. 모드 쪽만 가변 셀 폭·홀드·채널 18 플립을 지원하고, CLI는 v1(탭 노트만)이다. 하나로 합치는 리팩토링은 모드가 net472(구형 csproj)·CLI가 net10이라 공유 프로젝트/링크 구성이 필요하고, 인게임 검증 없이는 위험해서 **보류**했다. 파서 변경 시 양쪽에 같은 수정을 반영할 것.
+  - 모드 csproj는 `dotnet msbuild`로도 빌드된다(Visual Studio MSBuild 없이 확인함). MSB3270 아키텍처 경고는 무해.
+  - 옛 주석이 가리키던 `docs/BMS_PARSING.md`는 저장소에 없다.
+- 이전 감사에서 남은 **미확인**: 막힌 방법이 생기면 원인(크래시, 스트리핑된 BCL, 타입 불일치 등)과 함께 여기에 적을 것.
 
 ## 6. 빌드 명령 및 배포 경로
 
@@ -86,6 +91,7 @@
   msbuild "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release
   ```
   - 게임 경로 속성: `H:\steam\steamapps\common\UNBEATABLE` (`-p:` 로 덮어쓸 수 있으면 다른 설치 경로로 빌드 가능)
+- 성능 메모(2026-11-23): `ConvertAll`은 게임 실행마다 돈다. 음원/커버/BGA 복사는 크기+수정시각이 같으면 건너뛴다(`CopyIfChanged`). `BmsChart.GetChannel`은 배열을 반환하고 `MaxMeasure`는 매 호출 O(n)이라 루프 밖에서 한 번만 읽는다. 이 최적화들은 빌드만 검증했고 **인게임 재검증은 하지 않았다**.
 - 자동 배포 설정이 없다. 빌드된 DLL을 `H:\steam\steamapps\common\UNBEATABLE\Mods\`에 직접 복사한다.
 
 ## 7. 다음 작업자에게
