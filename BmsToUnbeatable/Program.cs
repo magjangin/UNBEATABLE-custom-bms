@@ -71,7 +71,8 @@ for (int ch = 11; ch <= 19; ch++) noteChannels.Add(ch.ToString());
 for (int ch = 21; ch <= 29; ch++) noteChannels.Add(ch.ToString());
 
 var presentKeys = new SortedSet<int>();
-for (int measure = 0; measure <= chart.MaxMeasure; measure++)
+int lastMeasure = chart.MaxMeasure;
+for (int measure = 0; measure <= lastMeasure; measure++)
 {
     foreach (var channel in noteChannels)
     {
@@ -97,7 +98,8 @@ for (int i = 0; i < keyList.Count; i++)
 Console.WriteLine($"  Keys in use: {string.Join(",", keyList)}  -> heights: {string.Join(",", keyList.Select(k => "TLM"[keyToHeight[k]]))}");
 
 var notes = new List<(int Measure, double Fraction, int HeightIndex)>();
-for (int measure = 0; measure <= chart.MaxMeasure; measure++)
+int lastMeasure1 = chart.MaxMeasure;
+for (int measure = 0; measure <= lastMeasure1; measure++)
 {
     foreach (var channel in noteChannels)
     {

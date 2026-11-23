@@ -108,12 +108,12 @@ public static class HwaSongLoader
         Directory.CreateDirectory(outDir);
 
         string audioFileName = Path.GetFileName(audioPath);
-        File.Copy(audioPath, Path.Combine(outDir, audioFileName), overwrite: true);
+        CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
 
         string coverSrc = Path.Combine(songDir, "cover.png");
         if (File.Exists(coverSrc))
         {
-            File.Copy(coverSrc, Path.Combine(outDir, "cover.png"), overwrite: true);
+            CopyIfChanged(coverSrc, Path.Combine(outDir, "cover.png"));
         }
 
         // ArcadeSongDatabase.LoadCustoms() looks for these exact filenames to wire up a BGA video.
@@ -122,7 +122,7 @@ public static class HwaSongLoader
             string videoSrc = Path.Combine(songDir, videoName);
             if (File.Exists(videoSrc))
             {
-                File.Copy(videoSrc, Path.Combine(outDir, videoName), overwrite: true);
+                CopyIfChanged(videoSrc, Path.Combine(outDir, videoName));
             }
         }
 
@@ -167,6 +167,22 @@ public static class HwaSongLoader
         }
 
         PruneStaleCharts(outDir, songName, claimed.Keys, logger);
+    }
+
+    /// <summary>
+    /// Startup-time bottleneck fix: audio/BGA files can be tens of MB and ConvertAll runs on every
+    /// game launch, so skip the copy when the destination already has the same size and mtime.
+    /// File.Copy preserves the source's last-write time, which is what makes the check valid.
+    /// </summary>
+    private static void CopyIfChanged(string src, string dest)
+    {
+        if (File.Exists(dest))
+        {
+            var s = new FileInfo(src);
+            var d = new FileInfo(dest);
+            if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc) return;
+        }
+        File.Copy(src, dest, overwrite: true);
     }
 
     /// <summary>
@@ -235,7 +251,8 @@ public static class HwaSongLoader
     private static List<(double TimeMs, bool IsRealTurn)> CollectChannel18Events(BmsChart chart, BmsTiming timing, string songName, MelonLogger.Instance logger)
     {
         var events = new List<(double TimeMs, bool IsRealTurn)>();
-        for (int measure = 0; measure <= chart.MaxMeasure; measure++)
+        int lastMeasure = chart.MaxMeasure;
+        for (int measure = 0; measure <= lastMeasure; measure++)
         {
             var tokens = chart.GetChannel(measure, "18").ToList();
             for (int i = 0; i < tokens.Count; i++)
@@ -271,7 +288,8 @@ public static class HwaSongLoader
     private static List<OutNote> BuildNotes(BmsChart chart, BmsTiming timing, string songName, MelonLogger.Instance logger)
     {
         var raw = new List<RawHit>();
-        for (int measure = 0; measure <= chart.MaxMeasure; measure++)
+        int lastMeasure1 = chart.MaxMeasure;
+        for (int measure = 0; measure <= lastMeasure1; measure++)
         {
             foreach (var entry in ChannelMap)
             {

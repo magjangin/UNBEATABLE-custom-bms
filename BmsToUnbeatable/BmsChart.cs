@@ -15,17 +15,19 @@ public sealed class BmsChart
 
     public int MaxMeasure => Measures.Count == 0 ? 0 : Measures.Keys.Max();
 
-    public IEnumerable<string> GetChannel(int measure, string channel)
+    public IReadOnlyList<string> GetChannel(int measure, string channel)
     {
         if (Measures.TryGetValue(measure, out var chans) && chans.TryGetValue(channel, out var raw))
             return Tokenize(raw);
         return Array.Empty<string>();
     }
 
-    public static IEnumerable<string> Tokenize(string raw)
+    public static string[] Tokenize(string raw)
     {
-        for (int i = 0; i + 1 < raw.Length; i += 2)
-            yield return raw.Substring(i, 2);
+        var result = new string[raw.Length / 2];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = raw.Substring(i * 2, 2);
+        return result;
     }
 }
 

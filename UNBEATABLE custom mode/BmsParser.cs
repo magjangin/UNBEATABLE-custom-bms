@@ -33,7 +33,7 @@ public static class BmsParser
         foreach (var rawLine in File.ReadLines(path, enc))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0 || !line.StartsWith("#")) continue;
+            if (line.Length == 0 || line[0] != '#') continue;
 
             var wav = WavRegex.Match(line);
             if (wav.Success)
@@ -62,21 +62,24 @@ public static class BmsParser
             var extBpm = ExtBpmRegex.Match(line);
             if (extBpm.Success)
             {
-                chart.BpmDefs[extBpm.Groups[1].Value.ToUpperInvariant()] = ParseInvariant(extBpm.Groups[2].Value);
+                if (TryParsePositive(extBpm.Groups[2].Value, out var extVal))
+                    chart.BpmDefs[extBpm.Groups[1].Value.ToUpperInvariant()] = extVal;
                 continue;
             }
 
             var stop = StopRegex.Match(line);
             if (stop.Success)
             {
-                chart.StopDefs[stop.Groups[1].Value.ToUpperInvariant()] = ParseInvariant(stop.Groups[2].Value);
+                if (TryParsePositive(stop.Groups[2].Value, out var stopVal))
+                    chart.StopDefs[stop.Groups[1].Value.ToUpperInvariant()] = stopVal;
                 continue;
             }
 
             var initBpm = InitialBpmRegex.Match(line);
             if (initBpm.Success)
             {
-                chart.InitialBpm = ParseInvariant(initBpm.Groups[1].Value);
+                if (TryParsePositive(initBpm.Groups[1].Value, out var initVal))
+                    chart.InitialBpm = initVal;
                 continue;
             }
 
@@ -92,6 +95,8 @@ public static class BmsParser
         return chart;
     }
 
-    private static double ParseInvariant(string s) =>
-        double.Parse(s.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    // Tolerant: a malformed or non-positive #BPM/#STOP value is ignored instead of aborting the whole
+    // song (BPM <= 0 would otherwise turn every timestamp into Infinity/NaN).
+    private static bool TryParsePositive(string s, out double value) =>
+        double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value) && value > 0;
 }
