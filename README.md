@@ -95,3 +95,21 @@ BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <customsongsRoot
   - `--out`: 커스텀 곡 루트 디렉토리를 재지정합니다. (기본값: `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\customsongs`)
   - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`, `Star`)
   - `--creator`: 커스터마이저 이름을 설정합니다. (지정하지 않을 경우 BMS의 Artist가 적용됨)
+
+---
+
+## 🎚️ 난이도 결정 규칙 (모드)
+
+`hwa/<곡>/` 안의 BMS는 전부 변환되며, 파일명으로 난이도가 정해집니다.
+
+1. 파일명 끝 숫자: `hwa2.bms` → 2번째 난이도. 1=Beginner, 2=Easy, 3=Normal, 4=Hard, 5=UNBEATABLE, 6=Star.
+2. 파일명에 난이도 이름 포함: `fogat Hard.bms` → Hard.
+3. 둘 다 없으면 `Normal`로 폴백(경고 로그 출력).
+
+같은 난이도로 해석되는 파일이 둘이면 먼저 정렬된 쪽만 사용되고 나머지는 경고와 함께 건너뜁니다. 더 이상 대응하는 BMS가 없는 이전 변환 결과(`.txt`)는 자동 정리됩니다.
+
+## ⚡ 성능 / 주의
+
+- 변환은 게임 실행 때마다 수행되지만, 음원·커버·BGA는 크기와 수정 시각이 같으면 다시 복사하지 않아 시작이 빠릅니다.
+- 잘못된 `#BPM`/`#STOP` 값은 곡 전체를 실패시키지 않고 해당 줄만 무시됩니다.
+- CLI(`BmsToUnbeatable`)는 v1이라 홀드·플립을 지원하지 않습니다. 전체 기능은 MelonLoader 모드를 사용하세요.
