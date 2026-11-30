@@ -1,28 +1,37 @@
 # UNBEATABLE Custom BMS Loader & Converter
 
-리듬 게임 **UNBEATABLE** (by D-CELL GAMES)에서 BMS 포맷(`.bms`, `.bme`, `.bml`)의 커스텀 채보를 편리하게 변환하고 플레이할 수 있도록 지원하는 MelonLoader 모드 및 독립형 CLI 변환 툴입니다.
+리듬 게임 **UNBEATABLE** (by D-CELL GAMES)에서 BMS 포맷(`.bms`, `.bme`, `.bml`)의 커스텀 채보를 변환하고 플레이할 수 있도록 지원하는 MelonLoader 모드 및 독립형 CLI 변환 툴입니다.
+
+---
+
+## 📦 사전 요구 사항
+
+- **MelonLoader 모드:** **UNBEATABLE** (Steam / Unity Mono 빌드) + **MelonLoader `0.7.x`** 이상 설치 필요
+- **CLI (`BmsToUnbeatable`) / 테스트:** .NET SDK (`net10.0` / `net8.0`)
 
 ---
 
 ## 🚀 주요 기능
 
 - **자동 BMS 변환 및 주입 (MelonLoader 모드)**
-  - 게임 실행 시 `<GameRoot>/hwa/<곡이름>/` 폴더 내에 있는 BMS 채보와 음원 파일을 탐색합니다.
-  - 탐색된 파일을 UNBEATABLE 게임의 자체 커스텀 곡 규격(`CustomSongs`)으로 실시간 자동 변환하여 로컬 경로(`Application.persistentDataPath/CustomSongs`)에 저장 및 로드합니다.
-- **스마트 Harmony 패치 적용**
-  - 스팀 실행 옵션에 별도로 `-customsongs` 인수를 추가하지 않아도 인게임에서 커스텀 곡 메뉴가 항상 활성화되도록 강제 패치합니다.
-- **수록곡 및 컨텐츠 자동 해금**
-  - 모드 실행 시 모든 기본 수록곡, 디럭스 에디션 곡 및 메뉴 팔레트가 자동으로 잠금 해제되어 편리한 플레이 환경을 제공합니다.
-- **BGA 및 커버 이미지 지원**
-  - 곡 폴더 내에 `cover.png` 또는 `video.mp4` / `video.webm` 파일이 존재하는 경우, 변환 시 자동으로 함께 복사되어 인게임 플레이 및 곡 선택 화면에서 연동됩니다.
+  - 게임 실행 시 `<GameRoot>/hwa/<곡이름>/` 폴더 내의 BMS 채보와 음원(`music.*`, `bgm.*`, `song.*`, `audio.*` 우선)을 탐색합니다.
+  - UNBEATABLE 커스텀 곡 규격(`CustomSongs`)으로 자동 변환해 `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`에 저장·로드합니다.
+  - **증분 변환 캐시(`.hwa-cache`):** BMS 파일 크기·수정 시각·음원 파일명이 바뀌지 않은 채보는 재실행 시 다시 파싱/저장하지 않습니다.
+- **Harmony 패치 적용 (`-customsongs` 인수 불필요)**
+  - `ArcadeSongDatabase.Awake` 진입 시 `_loadCustomSongs`를 활성화해 스팀 실행 옵션에 `-customsongs`를 넣지 않아도 `Custom songs` 카테고리가 한 번의 DB 로드 패스로 활성화됩니다.
+- **수록곡 및 컨텐츠 자동 해금 (`UnlockAll` 설정 지원)**
+  - 기본값으로 로드된 기본 수록곡, 디럭스 에디션 곡, 난이도, 메뉴 팔레트, 리듬 씬을 자동 해금합니다.
+  - `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `UnlockAll = true / false`로 켜고 끌 수 있습니다. (디스크에 `.dlc`가 없는 미보유 DLC는 해금할 수 없습니다.)
+- **BGA 및 커버 이미지 연동·정리**
+  - `cover.png`, `video.mp4`, `video.webm`이 있으면 함께 복사되며, 원본 폴더에서 삭제되거나 다른 음원으로 교체되면 `CustomSongs` 쪽 구버전 파일도 자동 정리됩니다.
 - **독립형 CLI 변환 프로그램 (`BmsToUnbeatable`)**
-  - MelonLoader 모드 없이도 명령 프롬프트(CMD)를 통해 개별 BMS 채보를 직접 게임 내 커스텀 곡 폴더로 변환할 수 있습니다.
+  - MelonLoader 모드 없이도 명령 프롬프트(CMD)에서 개별 BMS 채보를 `CustomSongs` 폴더로 변환할 수 있습니다.
 
 ---
 
 ## 🛠️ BMS 채보 작성 및 매핑 사양
 
-BMS 채보 작성 시 아래의 채널 매핑 및 `#WAV` 명명 규칙을 준수하여 노트를 구성해야 정상적으로 변환됩니다.
+BMS 채보 작성 시 아래의 채널 매핑 및 `#WAV` 명명 규칙을 준수해야 정상적으로 변환됩니다.
 
 ### 1. 채널 매핑 (Lanes)
 
@@ -45,17 +54,18 @@ BMS 채보 작성 시 아래의 채널 매핑 및 `#WAV` 명명 규칙을 준수
 
 ### 2. WAV 파일명을 통한 노트 타입 인코딩
 
-BMS 내의 `#WAVxx` 정의 시 오디오 파일명(확장자 제외)을 아래 정의된 이름으로 지정하여 노트 종류를 나타냅니다.
+BMS 내의 `#WAVxx` 정의 시 오디오 파일명(확장자 제외)을 아래 정의된 이름으로 지정하여 노트 종류를 나타냅니다. 롱노트 끝은 **`" end"`** 또는 **`"_end"`** 접미사(대소문자 무관, 예: `Hold_end.wav`, `Hold end.wav`)를 지원합니다.
 
 | 파일명 키워드 | 노트 타입 | 설명 |
 | :--- | :--- | :--- |
 | **`Default`** | 일반 노트 | 기본 타격 단일 노트 |
 | **`Dodge`** | 회피 노트 | 휘슬/회피 기믹 노트 |
 | **`Setpiece`** | 피니시 노트 | 세트피스(강한 타격) 노트 |
-| **`Hold`** | 홀드 노트 | 롱노트 시작 및 끝 (동일 레인에서 쌍으로 나타나 시작-끝 연결) |
+| **`Hold`** | 홀드 노트 | 롱노트 시작 및 끝 (동일 레인에서 쌍으로 연결, `end > start`) |
 | **`Double`** | 더블 홀드 노트 | 더블 롱노트 |
 | **`Spam`** | 연타 노트 | 연타형 노트 (Mid 라인 전용) |
 | **`Freestyle`** | 프리스타일 노트 | 프리스타일 노트 (Mid 라인 전용) |
+| **`Nothing`** | 연출 전용 노트 | Mid 라인 전용 휘슬 연출 노트 (채널 18에서는 카메라 중앙 정렬) |
 | **`Brawl`** | 브롤 노트 | 브롤 판정 노트 |
 
 ---
@@ -64,27 +74,25 @@ BMS 내의 `#WAVxx` 정의 시 오디오 파일명(확장자 제외)을 아래 �
 
 ### 1. MelonLoader 모드 사용법
 
-1. 빌드된 `UNBEATABLE custom mode.dll` 파일을 게임 루트의 `Mods` 폴더에 넣습니다.
+1. 게임에 MelonLoader `0.7.x` 이상을 설치하고, `UNBEATABLE custom mode.dll` 파일을 게임 루트의 `Mods` 폴더에 넣습니다.
 2. 게임 루트 디렉토리에 **`hwa`** 폴더를 생성합니다.
 3. `hwa` 폴더 아래에 곡별로 하위 폴더를 만들고, 다음과 같이 리소스를 배치합니다:
    ```text
    hwa/
      └── 곡폴더이름/
            ├── chart.bms (또는 .bme, .bml)
-           ├── music.ogg (또는 .mp3, .wav)
+           ├── music.ogg (또는 bgm/song/audio + .ogg/.mp3/.wav)
            ├── cover.png (곡 커버 이미지 - 선택사항)
-           └── video.mp4 (배경 동영상 BGA - 선택사항)
+           └── video.mp4 (또는 video.webm 배경 동영상 BGA - 선택사항)
    ```
-4. 게임을 실행하면 실행 로그와 함께 변환 및 로딩이 자동으로 완료됩니다!
+4. 게임을 실행하면 로그와 함께 변환 및 로딩이 자동으로 완료됩니다.
 
 ---
 
 ### 2. CLI 변환기 (`BmsToUnbeatable`) 사용법
 
-명령 프롬프트(CMD) 또는 터미널을 열어 아래 형식으로 커맨드를 실행하여 직접 변환할 수도 있습니다.
-
 ```bash
-BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <customsongsRoot>] [--difficulty Hard] [--creator name]
+BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <CustomSongsRoot>] [--difficulty Hard] [--creator name]
 ```
 
 - **필수 인수:**
@@ -92,7 +100,7 @@ BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <customsongsRoot
   - `<audioFile>`: 채보에 사용할 전체 음원 파일의 경로.
   - `<songFolderName>`: 생성될 게임 내 커스텀 곡 폴더 이름.
 - **선택 인수:**
-  - `--out`: 커스텀 곡 루트 디렉토리를 재지정합니다. (기본값: `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\customsongs`)
+  - `--out`: 커스텀 곡 루트 디렉토리를 재지정합니다. (기본값: `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`)
   - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`, `Star`)
   - `--creator`: 커스터마이저 이름을 설정합니다. (지정하지 않을 경우 BMS의 Artist가 적용됨)
 
@@ -102,14 +110,18 @@ BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <customsongsRoot
 
 `hwa/<곡>/` 안의 BMS는 전부 변환되며, 파일명으로 난이도가 정해집니다.
 
-1. 파일명 끝 숫자: `hwa2.bms` → 2번째 난이도. 1=Beginner, 2=Easy, 3=Normal, 4=Hard, 5=UNBEATABLE, 6=Star.
-2. 파일명에 난이도 이름 포함: `fogat Hard.bms` → Hard.
-3. 둘 다 없으면 `Normal`로 폴백(경고 로그 출력).
+1. **단어 경계로 구분된 난이도 이름 우선:** `song Hard 2026.bms` → `Hard`, `song_Expert.bms` → `UNBEATABLE` (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`/`Expert`, `Star` 지원. `stargazer` 같은 단어 일부는 오매칭하지 않음)
+2. **파일명 끝 숫자:** `hwa2.bms` → 2번째 난이도 (`1=Beginner, 2=Easy, 3=Normal, 4=Hard, 5=UNBEATABLE, 6=Star`)
+3. **폴백:** 둘 다 해당 없으면 `Normal`로 폴백(경고 로그 출력).
 
 같은 난이도로 해석되는 파일이 둘이면 먼저 정렬된 쪽만 사용되고 나머지는 경고와 함께 건너뜁니다. 더 이상 대응하는 BMS가 없는 이전 변환 결과(`.txt`)는 자동 정리됩니다.
 
-## ⚡ 성능 / 주의
+---
 
-- 변환은 게임 실행 때마다 수행되지만, 음원·커버·BGA는 크기와 수정 시각이 같으면 다시 복사하지 않아 시작이 빠릅니다.
-- 잘못된 `#BPM`/`#STOP` 값은 곡 전체를 실패시키지 않고 해당 줄만 무시됩니다.
-- CLI(`BmsToUnbeatable`)는 v1이라 홀드·플립을 지원하지 않습니다. 전체 기능은 MelonLoader 모드를 사용하세요.
+## ⚡ 인코딩 · 안정성 · 성능
+
+- **인코딩 자동 감지:** UTF-8 BOM 및 유효한 UTF-8(한국어/유니코드 제목·아티스트)을 먼저 인식하고, 해당하지 않을 때 Shift-JIS로 폴백합니다.
+- **견고한 파싱과 예외 격리:** 잘못된 `#BPM`/`#STOP`/`02` 변박(`Infinity`, `NaN`, 음수, 0)이나 깨진 `03` 16진 BPM 토큰은 곡 전체를 중단시키지 않고 해당 항목만 무시하며, 한 곡 폴더에 여러 BMS가 있을 때 하나가 실패해도 나머지 차트는 계속 변환됩니다.
+- **중복 라인·변속·STOP 정밀 처리:** 같은 마디·채널에 여러 줄이 들어온 경우 덮어쓰지 않고 LCM 그리드로 병합하며, STOP 정지 구간의 시작 지점에 놓인 노트는 정지 전 시각을 유지합니다.
+- **빠른 재실행:** 음원·커버·BGA는 크기와 수정 시각이 같으면 복사를 건너뛰며, BMS 역시 `.hwa-cache`를 통해 변경분만 다시 변환합니다.
+- **참고:** CLI(`BmsToUnbeatable`)는 v1이라 홀드·플립을 지원하지 않습니다. 전체 기능은 MelonLoader 모드를 사용하세요.

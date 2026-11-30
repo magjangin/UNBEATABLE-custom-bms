@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using BmsToUnbeatable;
@@ -11,54 +12,23 @@ namespace UnbeatableCustomMode;
 
 /// <summary>
 /// On startup, scans "&lt;GameRoot&gt;/hwa/&lt;songName&gt;/" folders for BMS charts + an audio file,
-/// converts every chart in the folder (one per difficulty, chosen by the trailing number on the
-/// BMS filename) into the game's native CustomSongs format, and drops them into
-/// Application.persistentDataPath/CustomSongs so the untouched ArcadeSongDatabase pipeline picks it up
-/// (see Patches.cs for the Harmony patch that makes that pipeline run without "-customsongs").
+/// converts every chart in the folder (one per difficulty) into the game's native CustomSongs
+/// format, and drops them into Application.persistentDataPath/CustomSongs so the untouched
+/// ArcadeSongDatabase pipeline picks it up (see Patches.cs).
 /// </summary>
 public static class HwaSongLoader
 {
-    private static readonly string[] BmsExtensions = { ".bms", ".bme", ".bml" };
-    private static readonly string[] AudioExtensions = { ".ogg", ".mp3", ".wav" };
+    private const string CacheFileName = ".hwa-cache";
+    private const string CacheFormatVersion = "v0.2.0";
 
-    // BeatmapIndex.selectableDifficulties, in index order (read straight out of the game's
-    // Resources/BeatmapIndex asset). These are the only difficulties the song-select filter can
-    // cycle to, so a chart exported under any other name is loaded but permanently invisible.
-    // The full BeatmapIndex.difficulties list also holds Tutorial/OFFSETWIZARD/Trailer - all
-    // non-selectable, hence deliberately absent here.
-    private static readonly string[] SelectableDifficulties =
-        { "Beginner", "Easy", "Normal", "Hard", "UNBEATABLE", "Star" };
-
-    private const string FallbackDifficulty = "Normal";
-
-    // channel -> (Side: 0=Right, 1=Left; Height: 0=Top, 1=Low, 2=Mid)
-    private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new()
+    private sealed class CacheEntry
     {
-        { "16", (0, 0) }, // Right, Top
-        { "11", (0, 2) }, // Right, Mid
-        { "12", (0, 1) }, // Right, Low
-        { "13", (1, 0) }, // Left, Top
-        { "14", (1, 2) }, // Left, Mid
-        { "15", (1, 1) }, // Left, Low
-    };
-
-    // WAV filename (minus "_end"/" end" suffix and extension) -> (IsHold, HitSound bits, IsBrawl).
-    // HitSound values match HitObjectInfo.HitSound: 0=Normal, 2=Whistle, 4=Finish.
-    // Hold/Double/Spam carry an end time, so consecutive same-type hits in the same lane are
-    // paired start->end by alternation (matches muse-dash-test's BmsNoteMatcher convention).
-    private static readonly Dictionary<string, (bool IsHold, int HitSound, bool IsBrawl)> TypeEncoding =
-        new(StringComparer.OrdinalIgnoreCase)
-    {
-        { "Default",   (false, 0, false) },
-        { "Dodge",     (false, 2, false) },
-        { "Setpiece",  (false, 4, false) },
-        { "Hold",      (true,  0, false) },
-        { "Double",    (true,  2, false) },
-        { "Spam",      (true,  4, false) },   // Mid-lane only
-        { "Freestyle", (false, 0, false) },   // Mid-lane only
-        { "Nothing",   (false, 2, false) },   // Mid-lane only
-        { "Brawl",     (false, 0, true) },
-    };
+        public string Difficulty;
+        public string BmsName;
+        public long BmsLength;
+        public long BmsLastWriteUtcTicks;
+        public string AudioFileName;
+    }
 
     public static void ConvertAll(MelonLogger.Instance logger)
     {
@@ -84,9 +54,10 @@ public static class HwaSongLoader
     private static void ConvertOne(string songDir, string customSongsRoot, MelonLogger.Instance logger)
     {
         string songName = Path.GetFileName(songDir);
+        string[] songFiles = Directory.GetFiles(songDir);
 
-        var bmsPaths = Directory.GetFiles(songDir)
-            .Where(f => BmsExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+        var bmsPaths = songFiles
+            .Where(f => ChartConversion.BmsExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (bmsPaths.Count == 0)
@@ -94,13 +65,10 @@ public static class HwaSongLoader
             return;
         }
 
-        string audioPath = Directory.GetFiles(songDir)
-            .Where(f => AudioExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .OrderByDescending(f => Path.GetFileNameWithoutExtension(f).Equals("music", StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
+        string audioPath = ChartConversion.SelectAudioFile(songFiles);
         if (audioPath == null)
         {
-            logger.Warning($"'{songName}' has a chart but no audio file (.ogg/.mp3/.wav) next to it - skipped.");
+            logger.Warning($"'{songName}' has a chart but no music/bgm/song/audio file (.ogg/.mp3/.wav) next to it - skipped.");
             return;
         }
 
@@ -109,22 +77,14 @@ public static class HwaSongLoader
 
         string audioFileName = Path.GetFileName(audioPath);
         CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
+        PruneStaleAudio(outDir, audioFileName, songName, logger);
 
-        string coverSrc = Path.Combine(songDir, "cover.png");
-        if (File.Exists(coverSrc))
-        {
-            CopyIfChanged(coverSrc, Path.Combine(outDir, "cover.png"));
-        }
+        SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+        SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
+        SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
 
-        // ArcadeSongDatabase.LoadCustoms() looks for these exact filenames to wire up a BGA video.
-        foreach (var videoName in new[] { "video.mp4", "video.webm" })
-        {
-            string videoSrc = Path.Combine(songDir, videoName);
-            if (File.Exists(videoSrc))
-            {
-                CopyIfChanged(videoSrc, Path.Combine(outDir, videoName));
-            }
-        }
+        var cache = LoadCache(outDir);
+        var nextCache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
 
         // difficulty -> the BMS that claimed it, so a second chart landing on the same difficulty
         // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
@@ -134,30 +94,61 @@ public static class HwaSongLoader
         foreach (var bmsPath in bmsPaths)
         {
             string bmsName = Path.GetFileName(bmsPath);
-            string difficulty = ResolveDifficulty(bmsPath, songName, logger);
-            if (claimed.TryGetValue(difficulty, out var owner))
+            try
             {
-                logger.Warning($"'{songName}': '{bmsName}' also resolves to {difficulty}, already taken by '{owner}' - skipped. Give it a different trailing number (1-{SelectableDifficulties.Length}).");
-                continue;
-            }
+                string difficulty = ChartConversion.ResolveDifficulty(bmsPath, songName, logger.Warning);
+                if (claimed.TryGetValue(difficulty, out var owner))
+                {
+                    logger.Warning($"'{songName}': '{bmsName}' also resolves to {difficulty}, already taken by '{owner}' - skipped. Give it a different difficulty name or trailing number (1-{ChartConversion.SelectableDifficulties.Length}).");
+                    continue;
+                }
 
-            var chart = BmsParser.Parse(bmsPath);
-            var timing = new BmsTiming(chart);
-            var notes = BuildNotes(chart, timing, songName, logger);
-            var channel18Events = CollectChannel18Events(chart, timing, songName, logger);
-            if (notes.Count == 0)
+                var bmsInfo = new FileInfo(bmsPath);
+                string txtPath = Path.Combine(outDir, difficulty + ".txt");
+
+                if (cache.TryGetValue(difficulty, out var cached) &&
+                    string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
+                    cached.BmsLength == bmsInfo.Length &&
+                    cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
+                    string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(txtPath))
+                {
+                    claimed[difficulty] = bmsName;
+                    nextCache[difficulty] = cached;
+                    logger.Msg($"Skipped unchanged '{songName}' [{difficulty}] from '{bmsName}' (cached).");
+                    continue;
+                }
+
+                var chart = BmsParser.Parse(bmsPath);
+                var timing = new BmsTiming(chart);
+                var notes = ChartConversion.BuildNotes(chart, timing, songName, logger.Warning);
+                var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, logger.Warning);
+                if (notes.Count == 0)
+                {
+                    logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (cell width detected: {chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
+                    continue;
+                }
+
+                string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
+                UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
+                claimed[difficulty] = bmsName;
+                nextCache[difficulty] = new CacheEntry
+                {
+                    Difficulty = difficulty,
+                    BmsName = bmsName,
+                    BmsLength = bmsInfo.Length,
+                    BmsLastWriteUtcTicks = bmsInfo.LastWriteTimeUtc.Ticks,
+                    AudioFileName = audioFileName
+                };
+
+                int realTurns = channel18Events.Count(e => e.IsRealTurn);
+                int centerFlourishes = channel18Events.Count - realTurns;
+                logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
+            }
+            catch (Exception ex)
             {
-                logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (cell width detected: {chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
-                continue;
+                logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
             }
-
-            string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
-            UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
-            claimed[difficulty] = bmsName;
-
-            int realTurns = channel18Events.Count(e => e.IsRealTurn);
-            int centerFlourishes = channel18Events.Count - realTurns;
-            logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
         }
 
         if (claimed.Count == 0)
@@ -166,7 +157,38 @@ public static class HwaSongLoader
             return;
         }
 
+        SaveCache(outDir, nextCache.Values);
         PruneStaleCharts(outDir, songName, claimed.Keys, logger);
+    }
+
+    private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
+    {
+        string src = Path.Combine(songDir, fileName);
+        string dest = Path.Combine(outDir, fileName);
+        if (File.Exists(src))
+        {
+            CopyIfChanged(src, dest);
+        }
+        else if (File.Exists(dest))
+        {
+            File.Delete(dest);
+            logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
+        }
+    }
+
+    private static void PruneStaleAudio(string outDir, string activeAudioFileName, string songName, MelonLogger.Instance logger)
+    {
+        foreach (var existing in Directory.GetFiles(outDir))
+        {
+            string ext = Path.GetExtension(existing).ToLowerInvariant();
+            if (!ChartConversion.AudioExtensions.Contains(ext)) continue;
+
+            string fileName = Path.GetFileName(existing);
+            if (string.Equals(fileName, activeAudioFileName, StringComparison.OrdinalIgnoreCase)) continue;
+
+            File.Delete(existing);
+            logger.Msg($"'{songName}': removed stale audio '{fileName}' (replaced by '{activeAudioFileName}').");
+        }
     }
 
     /// <summary>
@@ -203,175 +225,62 @@ public static class HwaSongLoader
         }
     }
 
-    /// <summary>
-    /// Picks the difficulty a BMS exports under, in order of preference:
-    ///   1. a trailing number on the filename ("hwa2.bms" -> 2 -> Easy), 1-based into
-    ///      <see cref="SelectableDifficulties"/> - i.e. "the Nth difficulty in the game";
-    ///   2. a difficulty name anywhere in the filename ("fogat Hard.bms" -> Hard);
-    ///   3. <see cref="FallbackDifficulty"/>.
-    /// The exported filename IS the difficulty as far as the game is concerned -
-    /// AddBeatmapToCustomSong() substring-matches it against BeatmapIndex.difficulties and ignores
-    /// the [Metadata] Version field entirely.
-    /// </summary>
-    private static string ResolveDifficulty(string bmsPath, string songName, MelonLogger.Instance logger)
+    private static Dictionary<string, CacheEntry> LoadCache(string outDir)
     {
-        string bmsName = Path.GetFileName(bmsPath);
-        string stem = Path.GetFileNameWithoutExtension(bmsPath);
+        var entries = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
+        string cachePath = Path.Combine(outDir, CacheFileName);
+        if (!File.Exists(cachePath)) return entries;
 
-        int digitStart = stem.Length;
-        while (digitStart > 0 && char.IsDigit(stem[digitStart - 1]))
+        try
         {
-            digitStart--;
-        }
+            string[] lines = File.ReadAllLines(cachePath);
+            if (lines.Length == 0 || !string.Equals(lines[0].Trim(), "#version=" + CacheFormatVersion, StringComparison.Ordinal))
+                return entries;
 
-        if (digitStart < stem.Length && int.TryParse(stem.Substring(digitStart), out int index))
-        {
-            if (index >= 1 && index <= SelectableDifficulties.Length)
+            for (int i = 1; i < lines.Length; i++)
             {
-                return SelectableDifficulties[index - 1];
-            }
+                string line = lines[i].Trim();
+                if (line.Length == 0) continue;
 
-            logger.Warning($"'{songName}': '{bmsName}' ends in {index}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
-            return FallbackDifficulty;
-        }
+                string[] parts = line.Split('|');
+                if (parts.Length != 5) continue;
 
-        string named = SelectableDifficulties.FirstOrDefault(d => stem.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0);
-        if (named != null)
-        {
-            return named;
-        }
+                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len)) continue;
+                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) continue;
 
-        logger.Warning($"'{songName}': '{bmsName}' has no trailing difficulty number and no difficulty name - defaulting to {FallbackDifficulty}. Rename it like 'hwa4.bms' (4 = Hard) to choose.");
-        return FallbackDifficulty;
-    }
-
-    // Channel 18 carries two distinct WAV references:
-    //  - "Flip"    -> a REAL flip (player.ChangeSide() actually fires - the character turns for real)
-    //  - "Nothing" -> a toggleCenter flip (camera re-centers, but side does NOT change)
-    private static List<(double TimeMs, bool IsRealTurn)> CollectChannel18Events(BmsChart chart, BmsTiming timing, string songName, MelonLogger.Instance logger)
-    {
-        var events = new List<(double TimeMs, bool IsRealTurn)>();
-        int lastMeasure = chart.MaxMeasure;
-        for (int measure = 0; measure <= lastMeasure; measure++)
-        {
-            var tokens = chart.GetChannel(measure, "18").ToList();
-            for (int i = 0; i < tokens.Count; i++)
-            {
-                string token = tokens[i];
-                if (BmsChart.IsEmptyToken(token)) continue;
-
-                string name = chart.WavDefs.TryGetValue(token, out var filename)
-                    ? Path.GetFileNameWithoutExtension(filename).Trim()
-                    : null;
-
-                bool? isRealTurn = name switch
+                entries[parts[0]] = new CacheEntry
                 {
-                    _ when string.Equals(name, "Flip", StringComparison.OrdinalIgnoreCase) => true,
-                    _ when string.Equals(name, "Nothing", StringComparison.OrdinalIgnoreCase) => false,
-                    _ => null
+                    Difficulty = parts[0],
+                    BmsName = parts[1],
+                    BmsLength = len,
+                    BmsLastWriteUtcTicks = ticks,
+                    AudioFileName = parts[4]
                 };
-
-                if (isRealTurn == null)
-                {
-                    logger.Warning($"'{songName}': channel 18 hit references '{name ?? token}', expected 'Flip' or 'Nothing' - skipped.");
-                    continue;
-                }
-
-                events.Add((timing.GetTime(measure, (double)i / tokens.Count), isRealTurn.Value));
             }
         }
-        return events;
+        catch
+        {
+            entries.Clear();
+        }
+
+        return entries;
     }
 
-    private readonly record struct RawHit(double TimeMs, int Height, int Side, string BaseType);
-
-    private static List<OutNote> BuildNotes(BmsChart chart, BmsTiming timing, string songName, MelonLogger.Instance logger)
+    private static void SaveCache(string outDir, IEnumerable<CacheEntry> entries)
     {
-        var raw = new List<RawHit>();
-        int lastMeasure1 = chart.MaxMeasure;
-        for (int measure = 0; measure <= lastMeasure1; measure++)
+        string cachePath = Path.Combine(outDir, CacheFileName);
+        var lines = new List<string> { "#version=" + CacheFormatVersion };
+        foreach (var e in entries.OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var entry in ChannelMap)
-            {
-                string channel = entry.Key;
-                int side = entry.Value.Side;
-                int height = entry.Value.Height;
-                var tokens = chart.GetChannel(measure, channel).ToList();
-                for (int i = 0; i < tokens.Count; i++)
-                {
-                    string token = tokens[i];
-                    if (BmsChart.IsEmptyToken(token)) continue;
-                    if (!chart.WavDefs.TryGetValue(token, out var filename))
-                    {
-                        logger.Warning($"'{songName}': channel {channel} references undefined #WAV{token} - skipped.");
-                        continue;
-                    }
-
-                    string name = Path.GetFileNameWithoutExtension(filename).Trim();
-                    if (name.EndsWith(" end", StringComparison.OrdinalIgnoreCase))
-                    {
-                        name = name.Substring(0, name.Length - " end".Length).Trim();
-                    }
-
-                    double t = timing.GetTime(measure, (double)i / tokens.Count);
-                    raw.Add(new RawHit(t, height, side, name));
-                }
-            }
+            lines.Add(string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}|{1}|{2}|{3}|{4}",
+                e.Difficulty,
+                e.BmsName,
+                e.BmsLength,
+                e.BmsLastWriteUtcTicks,
+                e.AudioFileName));
         }
-        raw.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
-
-        var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>();
-        var outNotes = new List<OutNote>();
-
-        foreach (var hit in raw)
-        {
-            if (!TypeEncoding.TryGetValue(hit.BaseType, out var enc))
-            {
-                logger.Warning($"'{songName}': unknown note type WAV name '{hit.BaseType}' - skipped.");
-                continue;
-            }
-
-            if (enc.IsHold)
-            {
-                var key = (hit.Side, hit.Height, hit.BaseType);
-                if (pendingStart.TryGetValue(key, out var start))
-                {
-                    outNotes.Add(new OutNote
-                    {
-                        TimeMs = start.TimeMs,
-                        HeightIndex = start.Height,
-                        SideIndex = start.Side,
-                        IsHoldType = true,
-                        HitSound = enc.HitSound,
-                        IsBrawl = false,
-                        EndTimeMs = hit.TimeMs
-                    });
-                    pendingStart.Remove(key);
-                }
-                else
-                {
-                    pendingStart[key] = hit;
-                }
-                continue;
-            }
-
-            outNotes.Add(new OutNote
-            {
-                TimeMs = hit.TimeMs,
-                HeightIndex = hit.Height,
-                SideIndex = hit.Side,
-                IsHoldType = false,
-                HitSound = enc.HitSound,
-                IsBrawl = enc.IsBrawl,
-                EndTimeMs = null
-            });
-        }
-
-        foreach (var kvp in pendingStart)
-        {
-            logger.Warning($"'{songName}': unmatched '{kvp.Key.BaseType}' start with no paired end at {kvp.Value.TimeMs:F0}ms (Side={kvp.Key.Side},Height={kvp.Key.Height}) - dropped.");
-        }
-
-        return outNotes.OrderBy(n => n.TimeMs).ToList();
+        File.WriteAllLines(cachePath, lines);
     }
 }
