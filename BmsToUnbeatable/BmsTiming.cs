@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
 namespace BmsToUnbeatable;
 
 /// <summary>
@@ -8,7 +12,9 @@ namespace BmsToUnbeatable;
 /// </summary>
 public sealed class BmsTiming
 {
-    private readonly record struct Breakpoint(double Fraction, double Time, double BpmAfter);
+    private const double FracEpsilon = 1e-9;
+
+    private readonly record struct Breakpoint(double Fraction, double ArrivalTime, double DepartureTime, double BpmAfter);
 
     private readonly Dictionary<int, List<Breakpoint>> _measureBreakpoints = new();
     private readonly Dictionary<int, double> _measureLengthRatio = new();
@@ -18,7 +24,7 @@ public sealed class BmsTiming
     public BmsTiming(BmsChart chart)
     {
         double currentTime = 0.0;
-        double currentBpm = chart.InitialBpm;
+        double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : 130.0;
         BpmTimeline.Add((0.0, currentBpm));
 
         int lastMeasure = chart.MaxMeasure;
@@ -28,62 +34,93 @@ public sealed class BmsTiming
             double lengthRatio = GetMeasureLengthRatio(chart, measure);
             _measureLengthRatio[measure] = lengthRatio;
 
-            var events = new List<(double Frac, EventKind Kind, double Value)>();
+            var events = new List<(double Frac, EventKind Kind, int Order, double Value)>();
+            int order = 0;
 
-            var bpmHex = chart.GetChannel(measure, "03").ToList();
-            for (int i = 0; i < bpmHex.Count; i++)
+            if (chart.HasNonEmptyChannel(measure, "03"))
             {
-                if (bpmHex[i] == "00") continue;
-                double bpm = Convert.ToInt32(bpmHex[i], 16);
-                events.Add(((double)i / bpmHex.Count, EventKind.Bpm, bpm));
+                var bpmHex = chart.GetChannel(measure, "03");
+                for (int i = 0; i < bpmHex.Count; i++)
+                {
+                    if (BmsChart.IsEmptyToken(bpmHex[i])) continue;
+                    if (TryParseHexPositive(bpmHex[i], out int bpm))
+                        events.Add(((double)i / bpmHex.Count, EventKind.Bpm, order++, bpm));
+                }
             }
 
-            var bpmRef = chart.GetChannel(measure, "08").ToList();
-            for (int i = 0; i < bpmRef.Count; i++)
+            if (chart.HasNonEmptyChannel(measure, "08"))
             {
-                string id = bpmRef[i];
-                if (id == "00") continue;
-                if (chart.BpmDefs.TryGetValue(id.ToUpperInvariant(), out var bpm))
-                    events.Add(((double)i / bpmRef.Count, EventKind.Bpm, bpm));
+                var bpmRef = chart.GetChannel(measure, "08");
+                for (int i = 0; i < bpmRef.Count; i++)
+                {
+                    string id = bpmRef[i];
+                    if (BmsChart.IsEmptyToken(id)) continue;
+                    if (chart.BpmDefs.TryGetValue(id.ToUpperInvariant(), out var bpm) && IsFinitePositive(bpm))
+                        events.Add(((double)i / bpmRef.Count, EventKind.Bpm, order++, bpm));
+                }
             }
 
-            var stopRef = chart.GetChannel(measure, "09").ToList();
-            for (int i = 0; i < stopRef.Count; i++)
+            if (chart.HasNonEmptyChannel(measure, "09"))
             {
-                string id = stopRef[i];
-                if (id == "00") continue;
-                if (chart.StopDefs.TryGetValue(id.ToUpperInvariant(), out var stopUnits))
-                    events.Add(((double)i / stopRef.Count, EventKind.Stop, stopUnits));
+                var stopRef = chart.GetChannel(measure, "09");
+                for (int i = 0; i < stopRef.Count; i++)
+                {
+                    string id = stopRef[i];
+                    if (BmsChart.IsEmptyToken(id)) continue;
+                    if (chart.StopDefs.TryGetValue(id.ToUpperInvariant(), out var stopUnits) && IsFinitePositive(stopUnits))
+                        events.Add(((double)i / stopRef.Count, EventKind.Stop, order++, stopUnits));
+                }
             }
 
-            events.Sort((a, b) => a.Frac.CompareTo(b.Frac));
+            events.Sort((a, b) =>
+            {
+                int cmp = a.Frac.CompareTo(b.Frac);
+                if (cmp != 0) return cmp;
+                cmp = a.Kind.CompareTo(b.Kind);
+                if (cmp != 0) return cmp;
+                return a.Order.CompareTo(b.Order);
+            });
 
-            var breakpoints = new List<Breakpoint> { new(0.0, currentTime, currentBpm) };
+            var breakpoints = new List<Breakpoint> { new(0.0, currentTime, currentTime, currentBpm) };
             double prevFrac = 0.0, prevTime = currentTime, prevBpm = currentBpm;
 
             foreach (var ev in events)
             {
                 double segDur = (ev.Frac - prevFrac) * lengthRatio * 240000.0 / prevBpm;
-                double timeAtFrac = prevTime + segDur;
+                double arrivalTime = prevTime + segDur;
+                double departureTime = arrivalTime;
                 double bpmAfter = prevBpm;
 
                 if (ev.Kind == EventKind.Stop)
                 {
                     double stopMs = ev.Value * (240000.0 / prevBpm) / 192.0;
-                    timeAtFrac += stopMs;
+                    departureTime += stopMs;
                 }
                 else
                 {
                     bpmAfter = ev.Value;
                 }
 
-                breakpoints.Add(new Breakpoint(ev.Frac, timeAtFrac, bpmAfter));
+                var lastBp = breakpoints[breakpoints.Count - 1];
+                if (Math.Abs(ev.Frac - lastBp.Fraction) < FracEpsilon)
+                {
+                    breakpoints[breakpoints.Count - 1] = new Breakpoint(
+                        lastBp.Fraction,
+                        lastBp.ArrivalTime,
+                        ev.Kind == EventKind.Stop ? lastBp.DepartureTime + (departureTime - arrivalTime) : lastBp.DepartureTime,
+                        bpmAfter);
+                }
+                else
+                {
+                    breakpoints.Add(new Breakpoint(ev.Frac, arrivalTime, departureTime, bpmAfter));
+                }
+
                 prevFrac = ev.Frac;
-                prevTime = timeAtFrac;
+                prevTime = departureTime;
                 prevBpm = bpmAfter;
 
                 if (ev.Kind == EventKind.Bpm)
-                    BpmTimeline.Add((timeAtFrac, bpmAfter));
+                    BpmTimeline.Add((arrivalTime, bpmAfter));
             }
 
             double endDur = (1.0 - prevFrac) * lengthRatio * 240000.0 / prevBpm;
@@ -102,25 +139,41 @@ public sealed class BmsTiming
         Breakpoint chosen = breakpoints[0];
         foreach (var bp in breakpoints)
         {
-            if (bp.Fraction <= fraction) chosen = bp;
+            if (bp.Fraction <= fraction + FracEpsilon) chosen = bp;
             else break;
         }
 
-        if (Math.Abs(chosen.Fraction - fraction) < 1e-9)
-            return chosen.Time;
+        if (Math.Abs(chosen.Fraction - fraction) < FracEpsilon)
+            return chosen.ArrivalTime;
 
-        return chosen.Time + (fraction - chosen.Fraction) * lengthRatio * 240000.0 / chosen.BpmAfter;
+        return chosen.DepartureTime + (fraction - chosen.Fraction) * lengthRatio * 240000.0 / chosen.BpmAfter;
     }
 
     private static double GetMeasureLengthRatio(BmsChart chart, int measure)
     {
         if (chart.Measures.TryGetValue(measure, out var chans) && chans.TryGetValue("02", out var raw) &&
-            double.TryParse(raw.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ratio))
+            double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ratio) &&
+            IsFinitePositive(ratio))
         {
             return ratio;
         }
         return 1.0;
     }
+
+    private static bool TryParseHexPositive(string token, out int value)
+    {
+        value = 0;
+        if (string.IsNullOrEmpty(token)) return false;
+        foreach (char c in token)
+        {
+            bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!isHex) return false;
+        }
+        return int.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value) && value > 0;
+    }
+
+    private static bool IsFinitePositive(double value) =>
+        double.IsFinite(value) && value > 0;
 
     private enum EventKind { Bpm, Stop }
 }

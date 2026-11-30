@@ -3,10 +3,22 @@
 *.user
 *.userosscache
 *.sln.docstates
+*.suo
 
 # Build results
 [Bb]in/
 [Oo]bj/
+TestResults/
+dist/
+
+# Logs, backups, archives
+*.bak*
+*.log
+*.zip
+
+# Editors
+.vscode/
+.idea/
 
 # OS metadata
 .DS_Store
