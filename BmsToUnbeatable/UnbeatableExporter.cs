@@ -19,6 +19,13 @@ public static class UnbeatableExporter
     {
         Directory.CreateDirectory(songFolder);
 
+        string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
+            ? ""
+            : Path.GetFileName(songFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string title = string.IsNullOrWhiteSpace(chart.Title)
+            ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
+            : chart.Title;
+
         var lines = new List<string>
         {
             "osu file format v14",
@@ -30,8 +37,8 @@ public static class UnbeatableExporter
             "Countdown: 0",
             "",
             "[Metadata]",
-            $"Title:{chart.Title}",
-            $"TitleUnicode:{chart.Title}",
+            $"Title:{title}",
+            $"TitleUnicode:{title}",
             $"Artist:{chart.Artist}",
             $"ArtistUnicode:{chart.Artist}",
             $"Creator:{creator}",

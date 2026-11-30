@@ -1,100 +1,99 @@
 # UNBEATABLE custom mode — 인수인계 문서 (AGENTS.md)
 
-> 작성일 2026-11-15. 폴더의 코드·프로젝트 파일·기존 문서와 실제 게임 설치 폴더(Steam `.acf`, `UnityPlayer.dll`, `MelonLoader.dll`)를 읽어 정리했다.
-> 이 문서 작성 시점에 인게임 재검증은 하지 않았다. **"실측"** 표시는 디스크에서 직접 읽은 값, **"미확인"**은 다음 세션에서 확인할 항목이다.
+> 최종 갱신 2026-11-30 (`v0.2.0` 감사·테스트·패치 정리). 실제 게임 설치 폴더(`appmanifest_2240620.acf`, `Assembly-CSharp.dll` `ilspycmd` 디컴파일)와 단위 테스트(`UNBEATABLE.Tests`)를 기준으로 정리했다.
+> 이 문서 작성 시점에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다. **"실측"** 표시는 디스크/`ilspycmd`/테스트에서 직접 확인한 값, **"미확인"**은 실기 실행에서 확인할 항목이다.
 
 ## 0. 프로젝트 개요
 
-- **무엇인가:** UNBEATABLE 커스텀 BMS 로더 모드 + 독립 CLI 변환기(`BmsToUnbeatable/`). 게임 실행 시 `hwa` 폴더의 BMS를 변환해 `ArcadeSongDatabase.Awake`에 주입.
-- **종류:** 게임 모드
-- **최근 수정일(파일 기준):** 2026-11-05
-- **git 원격:** `H:\local-repos\UNBEATABLE`
-- **최근 커밋:**
+- **무엇인가:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`). 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환하고 `ArcadeSongDatabase.Awake`에 주입한다.
+- **종류:** 게임 모드 (MelonLoader `net472`) + .NET CLI + xUnit 테스트
+- **버전:** `0.2.0` (`Main.cs`, `AssemblyInfo.cs`, `BmsToUnbeatable.csproj`)
+- **git 원격:**
+  - `origin`: `https://github.com/magjangin/UNBEATABLE-custom-bms.git`
+  - `local`: `H:\local-repos\UNBEATABLE custom mode.git`
+- **최근 커밋 (`main`):**
+  - `f4a7e6d Merge chore/audit-perf-docs`
+  - `662e3ed perf: 시작 시 파일 복사 생략, 파서 견고화, 문서 보강`
+  - `2f157c1 docs: 프로젝트 인수인계 문서(AGENTS.md, CLAUDE.md) 추가`
   - `30e54c3 Add GitHub Sponsors funding configuration`
   - `9b16d63 feat: Derive chart difficulty from BMS filename, convert every chart`
-  - `46d1630 docs: Add Korean README.md`
-  - `57f77c8 Initial commit`
 - **먼저 읽을 기존 문서:**
   - [README.md](README.md)
+  - [CHANGELOG.md](CHANGELOG.md)
 
 ## 1. 게임 버전 및 고정 여부
 
 | 게임 | 설치 경로 | AppID | Steam Build ID (실측) | AutoUpdateBehavior | .acf 읽기 전용 |
 | --- | --- | --- | --- | --- | --- |
-| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **26332557** | 0 | 아니오 |
+| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **26986697** | 0 | 아니오 |
 
-- **고정 여부:** 고정 안 됨 — `AutoUpdateBehavior`가 `0`(항상 자동 업데이트)이고 `.acf`가 읽기 전용이 아니면 스팀이 게임을 업데이트할 수 있다. 업데이트되면 위 Build ID와 달라지므로 먼저 Build ID를 비교할 것.
+- **고정 여부:** 고정 안 됨 — `AutoUpdateBehavior`가 `0`(항상 자동 업데이트)이고 `.acf`가 읽기 전용이 아니면 스팀이 게임을 업데이트할 수 있다. 업데이트되면 위 Build ID와 달라지므로 먼저 `appmanifest_2240620.acf`의 `buildid`를 비교할 것.
 - **DepotDownloader 다운그레이드:** 이 폴더에서 다운그레이드 기록은 찾지 못했다(**미확인**). 버전을 고정하려면 DepotDownloader로 위 Build ID의 매니페스트를 받아 두고, `.acf`를 읽기 전용으로 바꿔 업데이트를 막는다.
 
 ## 2. 런타임 백엔드 및 디컴파일 경로
 
 - **UNBEATABLE:** Unity / **Mono** / Unity `6000.3.6f1` / x64 (실측)
-  - 설치된 MelonLoader: `0.7.3.0 (net6)` (실측)
-  - 참조 어셈블리: `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\`
-  - 현재 `Mods/` 내용: `UNBEATABLE custom mode.dll`, `UNBEATABLE custom mode.dll.bak-20261001`
-- 모드/앱 프로젝트 `BmsToUnbeatable\BmsToUnbeatable.csproj` 타깃 프레임워크: `net10.0` (SDK 스타일)
-- 모드/앱 프로젝트 `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj` 타깃 프레임워크: `v4.7.2` (구형 csproj)
-- 디컴파일본은 이 폴더에 없다. Mono는 `ilspycmd`로 `<Game>_Data/Managed/Assembly-CSharp.dll`을, Il2Cpp는 `MelonLoader/Il2CppAssemblies/`를 SignatureDumper로 덤프해서 본다.
+  - 설치된 MelonLoader: `0.7.3.0` (`MelonLoader\net472\MelonLoader.dll`, `0Harmony.dll`)
+  - 참조 어셈블리: `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`
+- `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 지원)
+- `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.0</Version>`)
+- `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 5개를 링크하여 직접 테스트)
+- 디컴파일본은 이 저장소에 두지 않으며, `ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"`로 즉시 시그니처를 확인한다.
 
 ## 3. 설계 의도와 우회 사유 (Rationale)
 
-코드 주석과 기존 문서에서 작성자가 남긴 의도·주의 문장을 그대로 옮겼다(파일:줄).
-
-- `BmsToUnbeatable\Program.cs:68` — actually contain notes, then bucket them cyclically into Top/Low/Mid per "simple height split".
-- `BmsToUnbeatable\UnbeatableExporter.cs:57` — type=1 -> instant/tap note. hitSound=0 (Normal) -> NoteType.Default.
-- `UNBEATABLE custom mode\HwaSongLoader.cs:48` — paired start->end by alternation (matches muse-dash-test's BmsNoteMatcher convention).
-- `UNBEATABLE custom mode\HwaSongLoader.cs:130` — can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
-- `UNBEATABLE custom mode\HwaSongLoader.cs:195` — 3. <see cref="FallbackDifficulty"/>.
-- `UNBEATABLE custom mode\UnbeatableExporter.cs:73` — Merge real notes with the channel-18 flip events into one time-ordered stream.
-- `UNBEATABLE custom mode\UnbeatableExporter.cs:78` — The automatic side-bookkeeping below (triggered by note.SideIndex mismatches) still runs
-- `UNBEATABLE custom mode\UnbeatableExporter.cs:85` — every non-toggleCenter lane-5 hit), not as per-note data - so a note only lands on the
+- **`ArcadeSongDatabase.Awake` Prefix 주입 (`Patches.cs`):**
+  - `ilspycmd` 실측 결과 `ArcadeSongDatabase.Awake()`는 `-customsongs` 인수와 `CustomSongs` 폴더 존재 여부를 확인해 `_loadCustomSongs = true`를 설정한 뒤 `SelectableCategories`에 `customCategory`를 추가하고 `LoadDatabase()` + `RefreshSongList(silent: true)`를 호출한다.
+  - v0.1.0에서는 `Postfix`로 `_loadCustomSongs = true`를 넣고 `LoadDatabase()`와 `RefreshSongList(true)`를 두 번째로 다시 호출했으나, v0.2.0부터는 `Prefix`에서 싱글턴/파괴 여부(`Instance != null && Instance != __instance`, `gameObject == null`)를 확인하고 `CustomSongs` 폴더를 보장한 뒤 `_loadCustomSongs = true`를 설정하여 **단 1회 로드**로 처리한다. `Postfix`는 리플렉션(`CustomCategoryField`, `SelectableCategoriesProperty`) null 체크 + `try/catch`로 `customCategory` 누락 여부만 방어 검증한다.
+- **`MainProgressionContainer.unlockAll` + `MelonPreferences` (`Main.cs`):**
+  - `MelonPreferences` 카테고리 `UNBEATABLE_Custom_Mode`의 `UnlockAll`(기본값 `true`)이 켜져 있을 때만 `try/catch` 안에서 `MainProgressionContainer.unlockAll = true`를 설정한다. 디스크에 `.dlc`가 없는 외부 DLC까지 소환할 수는 없고, 로드된 기본/디럭스 곡·팔레트·리듬 씬만 해금된다.
+- **변환 캐시 `.hwa-cache` (`HwaSongLoader.cs`):**
+  - `ArcadeSongDatabase.LoadCustoms()`는 폴더 내 모든 `*.txt`를 비트맵으로 파싱한다(`ilspycmd` 실측). 따라서 캐시 파일은 절대 `*.txt` 확장자를 쓰면 안 되며 `.hwa-cache`를 사용한다. BMS 크기/수정 시각/선택 음원 파일명/캐시 버전(`v0.2.0`) 및 출력 `.txt` 존재가 일치하면 파싱·내보내기를 건너뛴다.
+- **채널 폭 분리 & STOP 처리 (`BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`):**
+  - `#WAV` ID 길이에 따라 `CellWidth`(2 또는 3+)가 결정되더라도, 채널 `03`(16진 BPM)은 항상 2자리, `08`/`09`는 각각 `#BPM`/`#STOP` 키 길이(`BpmCellWidth`/`StopCellWidth`)를 사용한다.
+  - 동일 `Frac`에 BPM 변경과 STOP이 함께 오면 안정 정렬로 BPM 변경을 먼저 적용한 뒤 그 BPM으로 STOP 길이를 계산하고, `Breakpoint`의 `ArrivalTime`(STOP 진입 전)과 `DepartureTime`(STOP 종료 후)을 분리해 STOP 위치의 노트가 STOP 뒤로 밀리지 않게 한다.
+- **순수 로직 분리 (`ChartConversion.cs`):**
+  - 난이도 판별·음원 선택·노트/홀드 페어링·채널 18 수집을 Unity/MelonLoader 의존 없는 `ChartConversion.cs`로 분리해 `UNBEATABLE.Tests`에서 직접 링크해 검증한다.
 
 ## 4. 핵심 훅 시그니처와 주입 파이프라인
 
-- **Melon 특성:**
-  - `"D-CELL GAMES", "UNBEATABLE"`
-  - `typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.1.0", "hwa"`
-- **Harmony 대상(소스에서 수집):**
-  - `typeof(ArcadeSongDatabase), "Awake"`
-- **주요 소스 파일(큰 순):**
-  - `UNBEATABLE custom mode\HwaSongLoader.cs`
-  - `BmsToUnbeatable\Program.cs`
-  - `UNBEATABLE custom mode\UnbeatableExporter.cs`
-  - `UNBEATABLE custom mode\BmsTiming.cs`
-  - `BmsToUnbeatable\BmsTiming.cs`
-  - `UNBEATABLE custom mode\BmsParser.cs`
-  - `BmsToUnbeatable\BmsParser.cs`
-  - `BmsToUnbeatable\UnbeatableExporter.cs`
-  - `UNBEATABLE custom mode\BmsChart.cs`
-  - `UNBEATABLE custom mode\Patches.cs`
-  - `UNBEATABLE custom mode\Properties\AssemblyInfo.cs`
-  - `BmsToUnbeatable\BmsChart.cs`
+- **Melon 특성 (`Main.cs`):**
+  - `[assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]`
+  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.2.0", "hwa")]`
+- **Harmony 대상 (`Patches.cs`):**
+  - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`Prefix` + 방어적 `Postfix`)
+  - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
+- **주요 소스 파일:**
+  - `UNBEATABLE custom mode\Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`
+  - `BmsToUnbeatable\Program.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`
+  - `UNBEATABLE.Tests\BmsConversionTests.cs`
 
 ## 5. 시도했다가 실패한 것들 (Dead Ends)
 
-- 기록된 실패 사례 없음.
-- 2026-11-23 감사 결과(코드로 드러나지 않는 사실):
-  - `BmsToUnbeatable/`(CLI)과 `UNBEATABLE custom mode/`(모드)는 `BmsChart/BmsParser/BmsTiming/UnbeatableExporter`를 **복사본으로 따로 보유**하며 이미 갈라져 있다. 모드 쪽만 가변 셀 폭·홀드·채널 18 플립을 지원하고, CLI는 v1(탭 노트만)이다. 하나로 합치는 리팩토링은 모드가 net472(구형 csproj)·CLI가 net10이라 공유 프로젝트/링크 구성이 필요하고, 인게임 검증 없이는 위험해서 **보류**했다. 파서 변경 시 양쪽에 같은 수정을 반영할 것.
-  - 모드 csproj는 `dotnet msbuild`로도 빌드된다(Visual Studio MSBuild 없이 확인함). MSB3270 아키텍처 경고는 무해.
-  - 옛 주석이 가리키던 `docs/BMS_PARSING.md`는 저장소에 없다.
-- 이전 감사에서 남은 **미확인**: 막힌 방법이 생기면 원인(크래시, 스트리핑된 BCL, 타입 불일치 등)과 함께 여기에 적을 것.
+- `BmsToUnbeatable/`(CLI, `net10.0`)과 `UNBEATABLE custom mode/`(모드, `net472`)은 파서·타이밍 코어 수정 시 양쪽에 함께 반영해야 한다(모드 쪽만 가변 `#WAV` 셀 폭·홀드·채널 18 플립 지원).
+- `net472` 모드 프로젝트에서는 `double.IsFinite`와 `string.Create`를 사용할 수 없으므로 `!double.IsNaN && !double.IsInfinity` 및 `string.Format(CultureInfo.InvariantCulture, ...)`를 사용한다.
+- `CustomSongs/<곡>/` 폴더 안에 `.txt` 확장자로 부가 파일을 두면 `ArcadeSongDatabase.LoadCustoms()`가 비트맵으로 읽으려다 실패하므로 메타데이터/캐시는 `.hwa-cache` 같은 비-`.txt` 이름을 써야 한다.
+- **미확인:** v0.2.0의 `Awake` Prefix 단일 패스 로드, `.hwa-cache`, `MelonPreferences` `UnlockAll` 토글의 실제 게임 실행(인게임) 확인.
 
-## 6. 빌드 명령 및 배포 경로
+## 6. 빌드 명령, 테스트 및 배포 경로
 
 - 솔루션: `UNBEATABLE custom mode.slnx`
-- `BmsToUnbeatable\BmsToUnbeatable.csproj`:
+- 단위 테스트 (`net8.0` xUnit):
+  ```powershell
+  dotnet test "UNBEATABLE.Tests\UNBEATABLE.Tests.csproj" -c Release
+  ```
+- CLI (`net10.0`):
   ```powershell
   dotnet build "BmsToUnbeatable\BmsToUnbeatable.csproj" -c Release
   ```
-- `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj` (구형 csproj → Visual Studio MSBuild 필요):
+- MelonLoader 모드 (`net472`):
   ```powershell
-  msbuild "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release
+  & "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release /t:Build /v:minimal /nologo
   ```
-  - 게임 경로 속성: `H:\steam\steamapps\common\UNBEATABLE` (`-p:` 로 덮어쓸 수 있으면 다른 설치 경로로 빌드 가능)
-- 성능 메모(2026-11-23): `ConvertAll`은 게임 실행마다 돈다. 음원/커버/BGA 복사는 크기+수정시각이 같으면 건너뛴다(`CopyIfChanged`). `BmsChart.GetChannel`은 배열을 반환하고 `MaxMeasure`는 매 호출 O(n)이라 루프 밖에서 한 번만 읽는다. 이 최적화들은 빌드만 검증했고 **인게임 재검증은 하지 않았다**.
-- 자동 배포 설정이 없다. 빌드된 DLL을 `H:\steam\steamapps\common\UNBEATABLE\Mods\`에 직접 복사한다.
+  - 다른 게임 경로로 빌드할 때: `/p:GameDir="D:\Games\UNBEATABLE"`
+- 배포 경로: 빌드된 `UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll`을 `H:\steam\steamapps\common\UNBEATABLE\Mods\`에 복사 (게임 DLL·`.pdb`는 배포 zip에 포함하지 않음).
 
 ## 7. 다음 작업자에게
 
-- 작업 전 1절의 Build ID와 현재 설치본 `.acf`의 `buildid`를 비교한다. 다르면 훅 대상 시그니처부터 다시 확인한다.
-- 인게임 동작을 확인하면 3·5절의 **미확인** 항목을 실제 내용으로 바꾼다.
+- 작업 전 1절의 Build ID(`26986697`)와 현재 설치본 `appmanifest_2240620.acf`의 `buildid`를 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
+- 인게임 동작을 확인하면 5절의 **미확인** 항목을 실측 결과로 갱신한다.

@@ -5,13 +5,13 @@ if (args.Length < 3)
     Console.WriteLine("BmsToUnbeatable - converts a .bms/.bme/.bml chart into an UNBEATABLE custom-song folder.");
     Console.WriteLine();
     Console.WriteLine("Usage:");
-    Console.WriteLine("  BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <customsongsRoot>] [--difficulty Hard] [--creator name]");
+    Console.WriteLine("  BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <CustomSongsRoot>] [--difficulty Hard] [--creator name]");
     Console.WriteLine();
     Console.WriteLine("  <chart.bms>       Path to the source BMS/BME/BML file.");
     Console.WriteLine("  <audioFile>       Path to the full song audio (mp3/ogg/wav) - BMS keysounds are NOT mixed down automatically.");
-    Console.WriteLine("  <songFolderName>  Folder name to create under the customsongs root.");
+    Console.WriteLine("  <songFolderName>  Folder name to create under the CustomSongs root.");
     Console.WriteLine();
-    Console.WriteLine("  Default --out is %UserProfile%\\AppData\\LocalLow\\D-CELL GAMES\\UNBEATABLE\\customsongs");
+    Console.WriteLine("  Default --out is %UserProfile%\\AppData\\LocalLow\\D-CELL GAMES\\UNBEATABLE\\CustomSongs");
     Console.WriteLine("  Valid --difficulty values (BeatmapIndex.selectableDifficulties): Beginner, Easy, Normal, Hard, UNBEATABLE, Star.");
     return 1;
 }
@@ -53,7 +53,7 @@ if (!File.Exists(audioPath))
 
 outRoot ??= Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-    "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "customsongs");
+    "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
 
 Console.WriteLine($"Parsing {bmsPath} ...");
 var chart = BmsParser.Parse(bmsPath);
@@ -66,21 +66,20 @@ var timing = new BmsTiming(chart);
 
 // Gather distinct key indices (P1 11-19 and P2 21-29 folded onto the same key index) that
 // actually contain notes, then bucket them cyclically into Top/Low/Mid per "simple height split".
-var noteChannels = new List<string>();
-for (int ch = 11; ch <= 19; ch++) noteChannels.Add(ch.ToString());
-for (int ch = 21; ch <= 29; ch++) noteChannels.Add(ch.ToString());
+var noteChannels = new List<(string Channel, int Key)>(18);
+for (int ch = 11; ch <= 19; ch++) noteChannels.Add((ch.ToString(), ch % 10));
+for (int ch = 21; ch <= 29; ch++) noteChannels.Add((ch.ToString(), ch % 10));
 
 var presentKeys = new SortedSet<int>();
 int lastMeasure = chart.MaxMeasure;
 for (int measure = 0; measure <= lastMeasure; measure++)
 {
-    foreach (var channel in noteChannels)
+    if (!chart.Measures.ContainsKey(measure)) continue;
+
+    foreach (var (channel, key) in noteChannels)
     {
-        int key = int.Parse(channel) % 10;
-        foreach (var token in chart.GetChannel(measure, channel))
-        {
-            if (token != "00") { presentKeys.Add(key); break; }
-        }
+        if (chart.HasNonEmptyChannel(measure, channel))
+            presentKeys.Add(key);
     }
 }
 
@@ -98,30 +97,40 @@ for (int i = 0; i < keyList.Count; i++)
 Console.WriteLine($"  Keys in use: {string.Join(",", keyList)}  -> heights: {string.Join(",", keyList.Select(k => "TLM"[keyToHeight[k]]))}");
 
 var notes = new List<(int Measure, double Fraction, int HeightIndex)>();
-int lastMeasure1 = chart.MaxMeasure;
-for (int measure = 0; measure <= lastMeasure1; measure++)
+var seenNotes = new HashSet<(long TimeMs, int HeightIndex)>();
+for (int measure = 0; measure <= lastMeasure; measure++)
 {
-    foreach (var channel in noteChannels)
+    if (!chart.Measures.ContainsKey(measure)) continue;
+
+    foreach (var (channel, key) in noteChannels)
     {
-        int key = int.Parse(channel) % 10;
         if (!keyToHeight.TryGetValue(key, out int heightIndex)) continue;
-        var tokens = chart.GetChannel(measure, channel).ToList();
+        if (!chart.HasNonEmptyChannel(measure, channel)) continue;
+
+        var tokens = chart.GetChannel(measure, channel);
         for (int i = 0; i < tokens.Count; i++)
         {
-            if (tokens[i] == "00") continue;
-            notes.Add((measure, (double)i / tokens.Count, heightIndex));
+            if (BmsChart.IsEmptyToken(tokens[i])) continue;
+
+            double frac = (double)i / tokens.Count;
+            long roundedMs = (long)Math.Round(timing.GetTime(measure, frac));
+            if (seenNotes.Add((roundedMs, heightIndex)))
+                notes.Add((measure, frac, heightIndex));
         }
     }
 }
 
-Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures.");
+Console.WriteLine($"  Converted {notes.Count} notes across {lastMeasure + 1} measures.");
 
 string songFolder = Path.Combine(outRoot, songFolderName);
 Directory.CreateDirectory(songFolder);
 
 string audioFileName = Path.GetFileName(audioPath);
 string audioDest = Path.Combine(songFolder, audioFileName);
-File.Copy(audioPath, audioDest, overwrite: true);
+if (!string.Equals(Path.GetFullPath(audioPath), Path.GetFullPath(audioDest), StringComparison.OrdinalIgnoreCase))
+{
+    File.Copy(audioPath, audioDest, overwrite: true);
+}
 
 UnbeatableExporter.Export(chart, timing, notes, songFolder, audioFileName, difficulty, creator);
 
@@ -130,7 +139,7 @@ Console.WriteLine($"Done -> {songFolder}");
 Console.WriteLine($"  {difficulty}.txt + {audioFileName}");
 Console.WriteLine();
 Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
-Console.WriteLine("(the customsongs folder already exists, so that's the only remaining gate).");
+Console.WriteLine("(the CustomSongs folder already exists, so that's the only remaining gate).");
 Console.WriteLine();
 Console.WriteLine("Known limitations of this v1 converter:");
 Console.WriteLine("  - Long/hold notes (BMS LN) are not converted yet - all notes become instant taps.");
