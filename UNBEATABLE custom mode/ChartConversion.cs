@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using BmsToUnbeatable;
+
+namespace UnbeatableCustomMode;
+
+/// <summary>
+/// Pure-C# conversion helpers (difficulty resolution, audio selection, note/hold building,
+/// channel-18 event collection) decoupled from Unity/MelonLoader so they can be unit-tested directly.
+/// </summary>
+public static class ChartConversion
+{
+    public static readonly string[] BmsExtensions = { ".bms", ".bme", ".bml" };
+    public static readonly string[] AudioExtensions = { ".ogg", ".mp3", ".wav" };
+    private static readonly string[] PreferredAudioStems = { "music", "bgm", "song", "audio" };
+
+    // BeatmapIndex.selectableDifficulties, in index order (read straight out of the game's
+    // Resources/BeatmapIndex asset). These are the only difficulties the song-select filter can
+    // cycle to, so a chart exported under any other name is loaded but permanently invisible.
+    public static readonly string[] SelectableDifficulties =
+        { "Beginner", "Easy", "Normal", "Hard", "UNBEATABLE", "Star" };
+
+    public const string FallbackDifficulty = "Normal";
+
+    private static readonly Regex DifficultyWordRegex = new(
+        @"(?<![A-Za-z0-9])(Beginner|Easy|Normal|Hard|UNBEATABLE|Expert|Star)(?![A-Za-z0-9])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // channel -> (Side: 0=Right, 1=Left; Height: 0=Top, 1=Low, 2=Mid)
+    private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new()
+    {
+        { "16", (0, 0) }, // Right, Top
+        { "11", (0, 2) }, // Right, Mid
+        { "12", (0, 1) }, // Right, Low
+        { "13", (1, 0) }, // Left, Top
+        { "14", (1, 2) }, // Left, Mid
+        { "15", (1, 1) }, // Left, Low
+    };
+
+    // WAV filename (minus "_end"/" end" suffix and extension) -> (IsHold, HitSound bits, IsBrawl).
+    // HitSound values match HitObjectInfo.HitSound: 0=Normal, 2=Whistle, 4=Finish.
+    private static readonly Dictionary<string, (bool IsHold, int HitSound, bool IsBrawl)> TypeEncoding =
+        new(StringComparer.OrdinalIgnoreCase)
+    {
+        { "Default",   (false, 0, false) },
+        { "Dodge",     (false, 2, false) },
+        { "Setpiece",  (false, 4, false) },
+        { "Hold",      (true,  0, false) },
+        { "Double",    (true,  2, false) },
+        { "Spam",      (true,  4, false) },   // Mid-lane only
+        { "Freestyle", (false, 0, false) },   // Mid-lane only
+        { "Nothing",   (false, 2, false) },   // Mid-lane only
+        { "Brawl",     (false, 0, true) },
+    };
+
+    /// <summary>
+    /// Selects the song's BGM file from a directory's file list.
+    /// Prefers music.* &gt; bgm.* &gt; song.* &gt; audio.* (with .ogg &gt; .mp3 &gt; .wav),
+    /// and returns null instead of grabbing a random keysound .wav when none match.
+    /// </summary>
+    public static string SelectAudioFile(IEnumerable<string> songFiles)
+    {
+        var audioFiles = songFiles
+            .Where(f => AudioExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .ToList();
+
+        if (audioFiles.Count == 0) return null;
+
+        foreach (var preferredStem in PreferredAudioStems)
+        {
+            string match = audioFiles
+                .Where(f => Path.GetFileNameWithoutExtension(f).Equals(preferredStem, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => Array.IndexOf(AudioExtensions, Path.GetExtension(f).ToLowerInvariant()))
+                .FirstOrDefault();
+
+            if (match != null) return match;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Picks the difficulty a BMS exports under, in order of preference:
+    ///   1. a word-bounded difficulty name in the filename ("song Hard 2026.bms" -&gt; Hard);
+    ///   2. a trailing number on the filename ("hwa2.bms" -&gt; 2 -&gt; Easy), 1-based into
+    ///      <see cref="SelectableDifficulties"/>;
+    ///   3. <see cref="FallbackDifficulty"/>.
+    /// </summary>
+    public static string ResolveDifficulty(string bmsPath, string songName, Action<string> logWarning = null)
+    {
+        string bmsName = Path.GetFileName(bmsPath);
+        string stem = Path.GetFileNameWithoutExtension(bmsPath);
+
+        var matches = DifficultyWordRegex.Matches(stem);
+        if (matches.Count > 0)
+        {
+            string matched = matches[matches.Count - 1].Value;
+            return NormalizeDifficultyName(matched);
+        }
+
+        int digitStart = stem.Length;
+        while (digitStart > 0 && char.IsDigit(stem[digitStart - 1]))
+        {
+            digitStart--;
+        }
+
+        if (digitStart < stem.Length && int.TryParse(stem.Substring(digitStart), out int index))
+        {
+            if (index >= 1 && index <= SelectableDifficulties.Length)
+            {
+                return SelectableDifficulties[index - 1];
+            }
+
+            logWarning?.Invoke($"'{songName}': '{bmsName}' ends in {index}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
+            return FallbackDifficulty;
+        }
+
+        logWarning?.Invoke($"'{songName}': '{bmsName}' has no difficulty name and no trailing difficulty number - defaulting to {FallbackDifficulty}. Rename it like 'hwa4.bms' (4 = Hard) or 'song Hard.bms' to choose.");
+        return FallbackDifficulty;
+    }
+
+    private static string NormalizeDifficultyName(string token)
+    {
+        if (token.Equals("Expert", StringComparison.OrdinalIgnoreCase))
+            return "UNBEATABLE";
+
+        foreach (var diff in SelectableDifficulties)
+        {
+            if (token.Equals(diff, StringComparison.OrdinalIgnoreCase))
+                return diff;
+        }
+
+        return FallbackDifficulty;
+    }
+
+    // Channel 18 carries two distinct WAV references:
+    //  - "Flip"    -> a REAL flip (player.ChangeSide() actually fires - the character turns for real)
+    //  - "Nothing" -> a toggleCenter flip (camera re-centers, but side does NOT change)
+    public static List<(double TimeMs, bool IsRealTurn)> CollectChannel18Events(
+        BmsChart chart,
+        BmsTiming timing,
+        string songName,
+        Action<string> logWarning = null)
+    {
+        var events = new List<(double TimeMs, bool IsRealTurn)>();
+        int lastMeasure = chart.MaxMeasure;
+        for (int measure = 0; measure <= lastMeasure; measure++)
+        {
+            if (!chart.HasNonEmptyChannel(measure, "18")) continue;
+
+            var tokens = chart.GetChannel(measure, "18");
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                string token = tokens[i];
+                if (BmsChart.IsEmptyToken(token)) continue;
+
+                string name = chart.WavDefs.TryGetValue(token, out var filename)
+                    ? Path.GetFileNameWithoutExtension(filename).Trim()
+                    : null;
+
+                bool? isRealTurn = name switch
+                {
+                    _ when string.Equals(name, "Flip", StringComparison.OrdinalIgnoreCase) => true,
+                    _ when string.Equals(name, "Nothing", StringComparison.OrdinalIgnoreCase) => false,
+                    _ => null
+                };
+
+                if (isRealTurn == null)
+                {
+                    logWarning?.Invoke($"'{songName}': channel 18 hit references '{name ?? token}', expected 'Flip' or 'Nothing' - skipped.");
+                    continue;
+                }
+
+                events.Add((timing.GetTime(measure, (double)i / tokens.Count), isRealTurn.Value));
+            }
+        }
+        return events;
+    }
+
+    private readonly record struct RawHit(double TimeMs, int Height, int Side, string BaseType);
+
+    private sealed class HoldKeyComparer : IEqualityComparer<(int Side, int Height, string BaseType)>
+    {
+        public static readonly HoldKeyComparer Instance = new();
+
+        public bool Equals((int Side, int Height, string BaseType) x, (int Side, int Height, string BaseType) y) =>
+            x.Side == y.Side &&
+            x.Height == y.Height &&
+            string.Equals(x.BaseType, y.BaseType, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((int Side, int Height, string BaseType) obj)
+        {
+            unchecked
+            {
+                int hash = (obj.Side * 397) ^ obj.Height;
+                return (hash * 397) ^ StringComparer.OrdinalIgnoreCase.GetHashCode(obj.BaseType ?? string.Empty);
+            }
+        }
+    }
+
+    public static List<OutNote> BuildNotes(
+        BmsChart chart,
+        BmsTiming timing,
+        string songName,
+        Action<string> logWarning = null)
+    {
+        var raw = new List<RawHit>();
+        int lastMeasure = chart.MaxMeasure;
+        for (int measure = 0; measure <= lastMeasure; measure++)
+        {
+            if (!chart.Measures.ContainsKey(measure)) continue;
+
+            foreach (var entry in ChannelMap)
+            {
+                string channel = entry.Key;
+                if (!chart.HasNonEmptyChannel(measure, channel)) continue;
+
+                int side = entry.Value.Side;
+                int height = entry.Value.Height;
+                var tokens = chart.GetChannel(measure, channel);
+                for (int i = 0; i < tokens.Count; i++)
+                {
+                    string token = tokens[i];
+                    if (BmsChart.IsEmptyToken(token)) continue;
+                    if (!chart.WavDefs.TryGetValue(token, out var filename))
+                    {
+                        logWarning?.Invoke($"'{songName}': channel {channel} references undefined #WAV{token} - skipped.");
+                        continue;
+                    }
+
+                    string name = StripHoldEndSuffix(Path.GetFileNameWithoutExtension(filename).Trim());
+                    double t = timing.GetTime(measure, (double)i / tokens.Count);
+                    raw.Add(new RawHit(t, height, side, name));
+                }
+            }
+        }
+
+        var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
+        var outNotes = new List<OutNote>();
+
+        // LINQ OrderBy is stable, preserving insertion order for simultaneous hits.
+        foreach (var hit in raw.OrderBy(r => r.TimeMs))
+        {
+            if (!TypeEncoding.TryGetValue(hit.BaseType, out var enc))
+            {
+                logWarning?.Invoke($"'{songName}': unknown note type WAV name '{hit.BaseType}' - skipped.");
+                continue;
+            }
+
+            if (enc.IsHold)
+            {
+                var key = (hit.Side, hit.Height, hit.BaseType);
+                if (pendingStart.TryGetValue(key, out var start))
+                {
+                    if (hit.TimeMs <= start.TimeMs)
+                    {
+                        logWarning?.Invoke($"'{songName}': ignoring '{hit.BaseType}' hit at {hit.TimeMs:F0}ms because it is not after pending start at {start.TimeMs:F0}ms (Side={hit.Side},Height={hit.Height}).");
+                        continue;
+                    }
+
+                    outNotes.Add(new OutNote
+                    {
+                        TimeMs = start.TimeMs,
+                        HeightIndex = start.Height,
+                        SideIndex = start.Side,
+                        IsHoldType = true,
+                        HitSound = enc.HitSound,
+                        IsBrawl = false,
+                        EndTimeMs = hit.TimeMs
+                    });
+                    pendingStart.Remove(key);
+                }
+                else
+                {
+                    pendingStart[key] = hit;
+                }
+                continue;
+            }
+
+            outNotes.Add(new OutNote
+            {
+                TimeMs = hit.TimeMs,
+                HeightIndex = hit.Height,
+                SideIndex = hit.Side,
+                IsHoldType = false,
+                HitSound = enc.HitSound,
+                IsBrawl = enc.IsBrawl,
+                EndTimeMs = null
+            });
+        }
+
+        foreach (var kvp in pendingStart)
+        {
+            logWarning?.Invoke($"'{songName}': unmatched '{kvp.Key.BaseType}' start with no paired end at {kvp.Value.TimeMs:F0}ms (Side={kvp.Key.Side},Height={kvp.Key.Height}) - dropped.");
+        }
+
+        return outNotes.OrderBy(n => n.TimeMs).ToList();
+    }
+
+    public static string StripHoldEndSuffix(string name)
+    {
+        if (name.EndsWith(" end", StringComparison.OrdinalIgnoreCase))
+            return name.Substring(0, name.Length - " end".Length).Trim();
+
+        if (name.EndsWith("_end", StringComparison.OrdinalIgnoreCase))
+            return name.Substring(0, name.Length - "_end".Length).Trim();
+
+        return name;
+    }
+}

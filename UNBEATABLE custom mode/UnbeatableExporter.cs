@@ -39,6 +39,13 @@ public static class UnbeatableExporter
     {
         Directory.CreateDirectory(songFolder);
 
+        string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
+            ? ""
+            : Path.GetFileName(songFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string title = string.IsNullOrWhiteSpace(chart.Title)
+            ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
+            : chart.Title;
+
         var lines = new List<string>
         {
             "osu file format v14",
@@ -50,8 +57,8 @@ public static class UnbeatableExporter
             "Countdown: 0",
             "",
             "[Metadata]",
-            $"Title:{chart.Title}",
-            $"TitleUnicode:{chart.Title}",
+            $"Title:{title}",
+            $"TitleUnicode:{title}",
             $"Artist:{chart.Artist}",
             $"ArtistUnicode:{chart.Artist}",
             $"Creator:{creator}",
@@ -84,8 +91,10 @@ public static class UnbeatableExporter
         // The game's own parser tracks "side" as a running toggle (starts at Right, flips on
         // every non-toggleCenter lane-5 hit), not as per-note data - so a note only lands on the
         // intended side if we emit exactly the Flip hits needed to match, immediately before it.
+        // Order real turns (Kind == 1) before notes at identical TimeMs so a simultaneous Flip
+        // updates currentSide first instead of causing a double-flip / inverted side.
         int currentSide = 0; // 0 = Right (engine default), 1 = Left
-        foreach (var entry in timeline.OrderBy(e => e.TimeMs))
+        foreach (var entry in timeline.OrderBy(e => e.TimeMs).ThenByDescending(e => e.Kind == 1))
         {
             if (entry.Kind == 2)
             {

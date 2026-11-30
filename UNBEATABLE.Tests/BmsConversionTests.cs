@@ -1,0 +1,361 @@
+using System.Text;
+using BmsToUnbeatable;
+using UnbeatableCustomMode;
+using Xunit;
+
+namespace UNBEATABLE.Tests;
+
+public sealed class BmsConversionTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public BmsConversionTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "UnbeatableTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Export_EqualTimestampFlipAndLeftNote_OrdersFlipBeforeNoteWithoutDoubleFlip()
+    {
+        var chart = new BmsChart { Title = "FlipTest", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+
+        // Start on Right (0). At 1000ms, a Left-side note (SideIndex=1) and a real Flip (IsRealTurn=true) occur simultaneously.
+        // Expected: single Flip (380,192,1000,1,0,...) followed by the note (200,192,1000,1,0,...),
+        // leaving currentSide == 1 so a second Left-side note at 2000ms does NOT need another Flip.
+        var notes = new List<OutNote>
+        {
+            new() { TimeMs = 1000, HeightIndex = 0, SideIndex = 1, IsHoldType = false, HitSound = 0 },
+            new() { TimeMs = 2000, HeightIndex = 0, SideIndex = 1, IsHoldType = false, HitSound = 0 },
+        };
+        var flips = new List<(double TimeMs, bool IsRealTurn)>
+        {
+            (1000, true)
+        };
+
+        string outDir = Path.Combine(_tempDir, "FlipSong");
+        UnbeatableExporter.Export(chart, timing, notes, flips, outDir, "music.ogg", "Hard", "Tester");
+
+        string[] lines = File.ReadAllLines(Path.Combine(outDir, "Hard.txt"));
+        int hitObjStart = Array.IndexOf(lines, "[HitObjects]") + 1;
+        string[] hitObjects = lines[hitObjStart..];
+
+        Assert.Equal(3, hitObjects.Length);
+        Assert.StartsWith("380,192,1000,1,0,", hitObjects[0]);
+        Assert.StartsWith("200,192,1000,1,0,", hitObjects[1]);
+        Assert.StartsWith("200,192,2000,1,0,", hitObjects[2]);
+    }
+
+    [Fact]
+    public void Export_EmptyTitle_FallsBackToSongFolderName()
+    {
+        var chart = new BmsChart { Title = "   ", Artist = "Artist", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        string outDir = Path.Combine(_tempDir, "MyFallbackSong");
+
+        UnbeatableExporter.Export(chart, timing, new List<OutNote>(), new List<(double, bool)>(), outDir, "music.ogg", "Normal", "hwa");
+
+        string content = File.ReadAllText(Path.Combine(outDir, "Normal.txt"));
+        Assert.Contains("Title:MyFallbackSong", content);
+        Assert.Contains("TitleUnicode:MyFallbackSong", content);
+    }
+
+    [Fact]
+    public void ParserAndTiming_3CharWavWith2CharHexBpmAnd3CharExtBpm_UsesSeparateChannelWidths()
+    {
+        string bms = """
+            #BPM 120
+            #WAV001 Default.wav
+            #BPM00A 240
+            #STOP00B 48
+            #00003:00F0
+            #00011:001000
+            #00108:00A000
+            #00109:00000B
+            #00111:001001
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+
+        Assert.Equal(3, chart.CellWidth);
+        Assert.Equal(3, chart.BpmCellWidth);
+        Assert.Equal(3, chart.StopCellWidth);
+
+        // Channel 03 must still be 2-char hex ("00", "F0" = 240 BPM at frac 0.5)
+        var ch03 = chart.GetChannel(0, "03");
+        Assert.Equal(new[] { "00", "F0" }, ch03);
+
+        var timing = new BmsTiming(chart);
+        // Measure 0: 0.0 -> 0.5 at 120 BPM = 1000ms; 0.5 -> 1.0 at 240 BPM = 500ms; measure 0 ends at 1500ms.
+        Assert.Equal(0.0, timing.GetTime(0, 0.0), 3);
+        Assert.Equal(1000.0, timing.GetTime(0, 0.5), 3);
+        // Measure 1 starts at 1500ms, BPM 240 (1000ms/measure). At frac 0.5, STOP 48 (= 1/4 of 1000ms = 250ms).
+        // Note at frac 0.5 stays at pre-STOP arrival time 1500 + 500 = 2000ms.
+        Assert.Equal(2000.0, timing.GetTime(1, 0.5), 3);
+        // Note at frac 0.75 is after STOP: 2000 + 250 (stop) + 250 (quarter measure at 240 BPM) = 2500ms.
+        Assert.Equal(2500.0, timing.GetTime(1, 0.75), 3);
+    }
+
+    [Fact]
+    public void Timing_MalformedHexBpmToken_IsIgnoredWithoutThrowing()
+    {
+        string bms = """
+            #BPM 120
+            #WAV01 Default.wav
+            #00003:ZZ007800
+            #00111:0100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+
+        // "ZZ" ignored, "78" = 120 BPM at frac 0.5 -> full measure still 2000ms.
+        Assert.Equal(1000.0, timing.GetTime(0, 0.5), 3);
+        Assert.Equal(2000.0, timing.GetTime(1, 0.0), 3);
+    }
+
+    [Fact]
+    public void Timing_SameFractionBpmAndStop_AppliesBpmBeforeStopAndKeepsPreStopNoteTime()
+    {
+        string bms = """
+            #BPM 120
+            #BPM01 240
+            #STOP01 96
+            #WAV01 Default.wav
+            #00008:0001
+            #00009:0001
+            #00011:0101
+            #00111:0100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+
+        // Frac 0.0 -> 0.5 at 120 BPM = 1000ms.
+        // At Frac 0.5: BPM changes 120 -> 240 first, so STOP 96 (= 0.5 measure at 240 BPM = 500ms, NOT 1000ms!).
+        // Note at Frac 0.5 gets pre-STOP arrival time = 1000ms.
+        Assert.Equal(1000.0, timing.GetTime(0, 0.5), 3);
+
+        // Frac 0.5 -> 1.0 at 240 BPM = 500ms, plus STOP 500ms => measure 1 starts at 1000 + 500 + 500 = 2000ms.
+        Assert.Equal(2000.0, timing.GetTime(1, 0.0), 3);
+
+        // Check note at frac 0.75 in measure 0: 1000 + 500 (stop) + 0.25 * 1000 = 1750ms.
+        Assert.Equal(1750.0, timing.GetTime(0, 0.75), 3);
+    }
+
+    [Fact]
+    public void Timing_StopAtMeasureStart_KeepsZeroFractionNoteAtPreStopTime()
+    {
+        string bms = """
+            #BPM 120
+            #STOP01 48
+            #00009:0100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+
+        // STOP 48 at 120 BPM = 500ms. Note at frac 0.0 is before the stop (0ms).
+        Assert.Equal(0.0, timing.GetTime(0, 0.0), 3);
+        // Note at frac 0.5 is after the stop: 500ms (stop) + 1000ms = 1500ms.
+        Assert.Equal(1500.0, timing.GetTime(0, 0.5), 3);
+    }
+
+    [Fact]
+    public void ParserAndTiming_RejectsInfinityNaNAndNonPositiveValues()
+    {
+        string bms = """
+            #BPM 120
+            #bpm01 Infinity
+            #bpm02 NaN
+            #bpm03 -100
+            #stop01 Infinity
+            #stop02 0
+            #WAV01 Default.wav
+            #00002:Infinity
+            #00102:NaN
+            #00202:-0.5
+            #00008:01020300
+            #00009:0102
+            #00311:0100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        Assert.Empty(chart.BpmDefs);
+        Assert.Empty(chart.StopDefs);
+        Assert.Equal(120.0, chart.InitialBpm);
+
+        var timing = new BmsTiming(chart);
+        // All invalid ratios fall back to 1.0, so measure 3 starts at 3 * 2000 = 6000ms.
+        Assert.Equal(6000.0, timing.GetTime(3, 0.0), 3);
+    }
+
+    [Fact]
+    public void BuildNotes_SupportsUnderscoreEndAndCaseInsensitiveHoldPairing()
+    {
+        string bms = """
+            #BPM 120
+            #wav01 Hold.wav
+            #wav02 hold_end.wav
+            #wav03 Double.wav
+            #wav04 DOUBLE END.wav
+            #00011:0102
+            #00012:0304
+            #00013:0100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+        var warnings = new List<string>();
+
+        var notes = ChartConversion.BuildNotes(chart, timing, "HoldTest", warnings.Add);
+
+        Assert.Equal(2, notes.Count);
+        Assert.True(notes[0].IsHoldType);
+        Assert.Equal(0.0, notes[0].TimeMs, 3);
+        Assert.Equal(1000.0, notes[0].EndTimeMs!.Value, 3);
+        Assert.Equal(0, notes[0].HitSound);
+
+        Assert.True(notes[1].IsHoldType);
+        Assert.Equal(0.0, notes[1].TimeMs, 3);
+        Assert.Equal(1000.0, notes[1].EndTimeMs!.Value, 3);
+        Assert.Equal(2, notes[1].HitSound);
+
+        // Unmatched start on channel 13 produces a warning and is dropped.
+        Assert.Single(warnings);
+        Assert.Contains("unmatched", warnings[0], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildNotes_IgnoresZeroLengthHoldEndAtSameTimestamp()
+    {
+        string bms = """
+            #BPM 24
+            #WAV01 Hold.wav
+            #WAV02 Hold_end.wav
+            #00102:1e-20
+            #00111:0100
+            #00211:0202
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+        var warnings = new List<string>();
+
+        var notes = ChartConversion.BuildNotes(chart, timing, "ZeroLenHold", warnings.Add);
+
+        // Measure 1 starts at 10000ms; measure 2 starts at 10000.0 + 1e-20*10000 == 10000.0ms in double.
+        // The first Hold_end at 10000.0ms is ignored (hit.TimeMs <= start.TimeMs), so Hold pairs with 15000.0ms.
+        Assert.Single(notes);
+        Assert.True(notes[0].IsHoldType);
+        Assert.Equal(10000.0, notes[0].TimeMs, 3);
+        Assert.Equal(15000.0, notes[0].EndTimeMs!.Value, 3);
+        Assert.Single(warnings);
+        Assert.Contains("not after pending start", warnings[0], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parser_MergesDuplicateMeasureChannelLinesUsingLcm()
+    {
+        string bms = """
+            #BPM 120
+            #WAV01 Default.wav
+            #WAV02 Dodge.wav
+            #00011:0100
+            #00011:000200
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var tokens = chart.GetChannel(0, "11");
+
+        // Line 1: 2 slots (01 at 0/2 = 0/6). Line 2: 3 slots (02 at 1/3 = 2/6). LCM = 6 slots.
+        Assert.Equal(new[] { "01", "00", "02", "00", "00", "00" }, tokens);
+
+        var timing = new BmsTiming(chart);
+        var notes = ChartConversion.BuildNotes(chart, timing, "MergeTest");
+        Assert.Equal(2, notes.Count);
+        Assert.Equal(0.0, notes[0].TimeMs, 3);
+        Assert.Equal(2000.0 / 3.0, notes[1].TimeMs, 3);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Parser_DecodesUtf8KoreanBmsWithoutMojibake(bool withBom)
+    {
+        string bms = """
+            #TITLE 안녕하세요 UNBEATABLE
+            #ARTIST 화영왕
+            #GENRE 리듬게임
+            #BPM 140
+            #WAV01 Default.wav
+            #00011:0100
+            """;
+
+        string filePath = Path.Combine(_tempDir, withBom ? "korean_bom.bms" : "korean_nobom.bms");
+        File.WriteAllText(filePath, bms, new UTF8Encoding(encoderShouldEmitUTF8Identifier: withBom));
+
+        var chart = BmsParser.Parse(filePath);
+
+        Assert.Equal("안녕하세요 UNBEATABLE", chart.Title);
+        Assert.Equal("화영왕", chart.Artist);
+        Assert.Equal("리듬게임", chart.Genre);
+    }
+
+    [Fact]
+    public void Parser_FallsBackToShiftJisWhenBytesAreNotValidUtf8()
+    {
+        string bms = "#TITLE 桜の季節\r\n#ARTIST テスト\r\n#BPM 150\r\n";
+        string filePath = Path.Combine(_tempDir, "sjis.bms");
+        byte[] sjisBytes = Encoding.GetEncoding("shift_jis").GetBytes(bms);
+        File.WriteAllBytes(filePath, sjisBytes);
+
+        var chart = BmsParser.Parse(filePath);
+
+        Assert.Equal("桜の季節", chart.Title);
+        Assert.Equal("テスト", chart.Artist);
+    }
+
+    [Theory]
+    [InlineData("song Hard 2026.bms", "Hard")]
+    [InlineData("song [Easy] 99.bms", "Easy")]
+    [InlineData("song_Expert_2026.bms", "UNBEATABLE")]
+    [InlineData("song_unbeatable.bms", "UNBEATABLE")]
+    [InlineData("song (Star).bms", "Star")]
+    [InlineData("hwa1.bms", "Beginner")]
+    [InlineData("hwa2.bms", "Easy")]
+    [InlineData("hwa3.bms", "Normal")]
+    [InlineData("hwa4.bms", "Hard")]
+    [InlineData("hwa5.bms", "UNBEATABLE")]
+    [InlineData("hwa6.bms", "Star")]
+    [InlineData("stargazer 4.bms", "Hard")]
+    [InlineData("hardstyle.bms", "Normal")]
+    [InlineData("song 99.bms", "Normal")]
+    public void ResolveDifficulty_MatchesWordBoundedNamesBeforeTrailingNumbers(string filename, string expected)
+    {
+        string actual = ChartConversion.ResolveDifficulty(Path.Combine(_tempDir, filename), "TestSong");
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void SelectAudioFile_PrefersNamedBgmAndAvoidsRandomKeysoundWav()
+    {
+        var keysoundsOnly = new[] { "01_kick.wav", "02_snare.wav", "Default.wav" };
+        Assert.Null(ChartConversion.SelectAudioFile(keysoundsOnly));
+
+        var withAudioAndBgm = new[] { "01_kick.wav", "audio.wav", "bgm.mp3", "music.ogg" };
+        Assert.Equal("music.ogg", ChartConversion.SelectAudioFile(withAudioAndBgm));
+
+        var withSongOnly = new[] { "01_kick.wav", "song.mp3" };
+        Assert.Equal("song.mp3", ChartConversion.SelectAudioFile(withSongOnly));
+    }
+}

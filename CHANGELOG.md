@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.2.0] - 2026-11-30 (Pre-release)
+
+### Added
+- `MelonPreferences` toggle `[UNBEATABLE_Custom_Mode] UnlockAll` (default `true`) wrapping `MainProgressionContainer.unlockAll`.
+- BMS conversion cache (`.hwa-cache` per song folder, tracking BMS size/mtime, audio filename, and exporter version) so unchanged charts are skipped on startup.
+- Stale media cleanup in `CustomSongs/<song>/` when `cover.png`, `video.mp4`, `video.webm`, or older audio files are removed or replaced.
+- `_end` hold-end WAV filename suffix support alongside `" end"`.
+- Duplicate `(measure, channel)` line merging via LCM grid alignment instead of overwriting earlier lines.
+- `UNBEATABLE.Tests` (`net8.0` xUnit) test suite covering BMS parsing, timing, STOPs, hold pairing, difficulty resolution, encoding detection, and exporter ordering.
+- `LICENSE` (MIT) and `CHANGELOG.md`.
+
+### Changed
+- `Patches.cs`: Switched `ArcadeSongDatabase.Awake` injection from a post-`Awake` reload (`LoadDatabase()` + `RefreshSongList(true)` called twice) to a `Prefix` setting `_loadCustomSongs = true` before `Awake()` runs, with singleton/null guards and a defensive `try/catch` reflection `Postfix`.
+- `UnbeatableExporter.cs`: Ordered real channel-18 `Flip` events before notes at identical timestamps to prevent double-flip / inverted sides; added fallback title when `#TITLE` is empty/whitespace.
+- `BmsParser.cs`: Added UTF-8 BOM / strict UTF-8 detection before Shift-JIS fallback; separated `#WAV` `CellWidth` from channel `03` (2-char hex) and `#BPM`/`#STOP` (`BpmCellWidth`/`StopCellWidth`); added `RegexOptions.IgnoreCase` on `#BPM`/`#STOP`/`#WAV`; ported `TryParsePositive` (rejecting `Infinity`/`NaN`/non-positive values) to `BmsToUnbeatable`.
+- `BmsTiming.cs`: Guarded channel `03` hex parsing against malformed tokens; fixed STOP timing with stable BPM-before-STOP sorting at identical fractions and pre-STOP arrival breakpoints for notes placed at STOP fractions; rejected non-finite/non-positive channel `02` ratios; eliminated `.ToList()` allocations on `GetChannel(...)`.
+- `HwaSongLoader.cs` / `ChartConversion.cs`: Checked word-bounded difficulty names (`Beginner`/`Easy`/`Normal`/`Hard`/`UNBEATABLE`/`Expert`/`Star`) before trailing numbers; used case-insensitive hold pairing requiring `hit.TimeMs > start.TimeMs` with stable sorting; preferred `music.*`/`bgm.*`/`song.*`/`audio.*` instead of grabbing random keysound `.wav` files; added per-BMS `try/catch` isolation.
+- `BmsToUnbeatable/Program.cs`: Standardized default output folder casing to `CustomSongs`; guarded self-copy (`audioPath == audioDest`); deduplicated simultaneous notes folded from P1+P2.
+- `UNBEATABLE custom mode.csproj`: Conditionalized `GameDir` and removed unused BCL references while preserving `<Private>false</Private>` on game/MelonLoader references.
+
+## [0.1.0] - 2026-11-05
+
+### Added
+- Initial MelonLoader mod (`UNBEATABLE custom mode`) for automatic `<GameRoot>/hwa/` BMS conversion and `ArcadeSongDatabase` custom song injection.
+- Standalone `BmsToUnbeatable` CLI converter.
