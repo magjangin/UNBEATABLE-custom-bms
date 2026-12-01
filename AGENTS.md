@@ -97,3 +97,8 @@
 
 - 작업 전 1절의 Build ID(`26986697`)와 현재 설치본 `appmanifest_2240620.acf`의 `buildid`를 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
 - 인게임 동작을 확인하면 5절의 **미확인** 항목을 실측 결과로 갱신한다.
+
+## GitHub 릴리스 배포 규칙
+
+- **GitHub 릴리스에 배포할 때는 빌드된 `.dll` 파일 자체를 릴리스 에셋으로 올린다.** zip으로 묶어 올리지 않는다.
+- 여러 DLL이 필요하면 각 `.dll`을 개별 에셋으로 첨부한다. (2026-12-01 사용자 지시)
