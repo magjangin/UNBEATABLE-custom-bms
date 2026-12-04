@@ -5,7 +5,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <Version>0.2.0</Version>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\UNBEATABLE custom mode\BmsChart.cs" Link="Linked\BmsChart.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\BmsParser.cs" Link="Linked\BmsParser.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\BmsTiming.cs" Link="Linked\BmsTiming.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\UnbeatableExporter.cs" Link="Linked\UnbeatableExporter.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\ChartConversion.cs" Link="Linked\ChartConversion.cs" />
+  </ItemGroup>
 
 </Project>
