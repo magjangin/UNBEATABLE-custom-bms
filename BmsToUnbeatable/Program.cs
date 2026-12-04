@@ -1,4 +1,5 @@
 using BmsToUnbeatable;
+using UnbeatableCustomMode;
 
 if (args.Length < 3)
 {
@@ -64,63 +65,16 @@ if (string.IsNullOrWhiteSpace(creator))
 
 var timing = new BmsTiming(chart);
 
-// Gather distinct key indices (P1 11-19 and P2 21-29 folded onto the same key index) that
-// actually contain notes, then bucket them cyclically into Top/Low/Mid per "simple height split".
-var noteChannels = new List<(string Channel, int Key)>(18);
-for (int ch = 11; ch <= 19; ch++) noteChannels.Add((ch.ToString(), ch % 10));
-for (int ch = 21; ch <= 29; ch++) noteChannels.Add((ch.ToString(), ch % 10));
-
-var presentKeys = new SortedSet<int>();
-int lastMeasure = chart.MaxMeasure;
-for (int measure = 0; measure <= lastMeasure; measure++)
+var notes = ChartConversion.BuildNotes(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+if (notes.Count == 0)
 {
-    if (!chart.Measures.ContainsKey(measure)) continue;
-
-    foreach (var (channel, key) in noteChannels)
-    {
-        if (chart.HasNonEmptyChannel(measure, channel))
-            presentKeys.Add(key);
-    }
-}
-
-if (presentKeys.Count == 0)
-{
-    Console.Error.WriteLine("No notes found on channels 11-19 / 21-29 - is this a valid key-mode BMS file?");
+    Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
     return 1;
 }
 
-var keyList = presentKeys.ToList();
-var keyToHeight = new Dictionary<int, int>();
-for (int i = 0; i < keyList.Count; i++)
-    keyToHeight[keyList[i]] = i % 3; // 0=Top, 1=Low, 2=Mid
+var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
 
-Console.WriteLine($"  Keys in use: {string.Join(",", keyList)}  -> heights: {string.Join(",", keyList.Select(k => "TLM"[keyToHeight[k]]))}");
-
-var notes = new List<(int Measure, double Fraction, int HeightIndex)>();
-var seenNotes = new HashSet<(long TimeMs, int HeightIndex)>();
-for (int measure = 0; measure <= lastMeasure; measure++)
-{
-    if (!chart.Measures.ContainsKey(measure)) continue;
-
-    foreach (var (channel, key) in noteChannels)
-    {
-        if (!keyToHeight.TryGetValue(key, out int heightIndex)) continue;
-        if (!chart.HasNonEmptyChannel(measure, channel)) continue;
-
-        var tokens = chart.GetChannel(measure, channel);
-        for (int i = 0; i < tokens.Count; i++)
-        {
-            if (BmsChart.IsEmptyToken(tokens[i])) continue;
-
-            double frac = (double)i / tokens.Count;
-            long roundedMs = (long)Math.Round(timing.GetTime(measure, frac));
-            if (seenNotes.Add((roundedMs, heightIndex)))
-                notes.Add((measure, frac, heightIndex));
-        }
-    }
-}
-
-Console.WriteLine($"  Converted {notes.Count} notes across {lastMeasure + 1} measures.");
+Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures.");
 
 string songFolder = Path.Combine(outRoot, songFolderName);
 Directory.CreateDirectory(songFolder);
@@ -132,7 +86,7 @@ if (!string.Equals(Path.GetFullPath(audioPath), Path.GetFullPath(audioDest), Str
     File.Copy(audioPath, audioDest, overwrite: true);
 }
 
-UnbeatableExporter.Export(chart, timing, notes, songFolder, audioFileName, difficulty, creator);
+UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
 
 Console.WriteLine();
 Console.WriteLine($"Done -> {songFolder}");
@@ -140,9 +94,4 @@ Console.WriteLine($"  {difficulty}.txt + {audioFileName}");
 Console.WriteLine();
 Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
 Console.WriteLine("(the CustomSongs folder already exists, so that's the only remaining gate).");
-Console.WriteLine();
-Console.WriteLine("Known limitations of this v1 converter:");
-Console.WriteLine("  - Long/hold notes (BMS LN) are not converted yet - all notes become instant taps.");
-Console.WriteLine("  - Scratch is folded into the same 3-height bucket as regular keys, not treated specially.");
-Console.WriteLine("  - Flip (side-swap) events are never emitted; the whole chart plays on one side.");
 return 0;
