@@ -25,7 +25,7 @@
 
 | 게임 | 설치 경로 | AppID | Steam Build ID (실측) | AutoUpdateBehavior | .acf 읽기 전용 |
 | --- | --- | --- | --- | --- | --- |
-| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **26986697** | 0 | 아니오 |
+| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **27282936** (기존 `26986697`에서 시그니처 변경 없음 확인) | 0 | 아니오 |
 
 - **고정 여부:** 고정 안 됨 — `AutoUpdateBehavior`가 `0`(항상 자동 업데이트)이고 `.acf`가 읽기 전용이 아니면 스팀이 게임을 업데이트할 수 있다. 업데이트되면 위 Build ID와 달라지므로 먼저 `appmanifest_2240620.acf`의 `buildid`를 비교할 것.
 - **DepotDownloader 다운그레이드:** 이 폴더에서 다운그레이드 기록은 찾지 못했다(**미확인**). 버전을 고정하려면 DepotDownloader로 위 Build ID의 매니페스트를 받아 두고, `.acf`를 읽기 전용으로 바꿔 업데이트를 막는다.
@@ -95,7 +95,7 @@
 
 ## 7. 다음 작업자에게
 
-- 작업 전 1절의 Build ID(`26986697`)와 현재 설치본 `appmanifest_2240620.acf`의 `buildid`를 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
+- 작업 전 1절의 Build ID(`27282936`)와 현재 설치본 `appmanifest_2240620.acf`의 `buildid`를 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
 - 인게임 동작을 확인하면 5절의 **미확인** 항목을 실측 결과로 갱신한다.
 
 ## GitHub 릴리스 배포 규칙
