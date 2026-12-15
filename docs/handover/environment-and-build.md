@@ -1,0 +1,64 @@
+# 환경 · 버전 · 빌드 · 배포
+
+> 최종 갱신: `2026-11-30` (`v0.2.0` 감사·테스트·패치 정리, 릴리스 규칙 `2026-12-01` 반영).
+
+## 1. 프로젝트 메타데이터 및 Git 저장소
+
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`)
+- **버전:** `0.2.0` (`Main.cs`, `AssemblyInfo.cs`, `BmsToUnbeatable.csproj`)
+- **솔루션:** `UNBEATABLE custom mode.slnx`
+- **git 원격:**
+  - `origin`: `https://github.com/magjangin/UNBEATABLE-custom-bms.git`
+  - `local`: `H:\local-repos\UNBEATABLE custom mode.git`
+- **최근 커밋 (`main`):**
+  - `f4a7e6d` Merge chore/audit-perf-docs
+  - `662e3ed` perf: 시작 시 파일 복사 생략, 파서 견고화, 문서 보강
+  - `2f157c1` docs: 프로젝트 인수인계 문서(AGENTS.md, CLAUDE.md) 추가
+  - `30e54c3` Add GitHub Sponsors funding configuration
+  - `9b16d63` feat: Derive chart difficulty from BMS filename, convert every chart
+- **관련 문서:** [README.md](../../README.md), [CHANGELOG.md](../../CHANGELOG.md)
+
+## 2. 게임 버전 및 고정 여부
+
+| 게임 | 설치 경로 | AppID | Steam Build ID (실측) | AutoUpdateBehavior | .acf 읽기 전용 |
+| --- | --- | --- | --- | --- | --- |
+| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **27282936** (기존 `26986697`에서 시그니처 변경 없음 확인) | 0 | 아니오 |
+
+- **고정 여부:** 고정 안 됨 — `AutoUpdateBehavior`가 `0`(항상 자동 업데이트)이고 `.acf`가 읽기 전용이 아니면 스팀이 게임을 업데이트할 수 있다. 업데이트되면 위 Build ID와 달라지므로 먼저 `appmanifest_2240620.acf`의 `buildid`를 비교할 것.
+- **DepotDownloader 다운그레이드:** 이 폴더에서 다운그레이드 기록은 찾지 못했다(**미확인**). 버전을 고정하려면 DepotDownloader로 위 Build ID의 매니페스트를 받아 두고, `.acf`를 읽기 전용으로 바꿔 업데이트를 막는다.
+
+## 3. 런타임 백엔드 및 디컴파일 경로
+
+- **UNBEATABLE:** Unity / **Mono** / Unity `6000.3.6f1` / x64 (**실측**)
+  - 설치된 MelonLoader: `0.7.3.0` (`MelonLoader\net472\MelonLoader.dll`, `0Harmony.dll`)
+  - 참조 어셈블리: `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`
+- **프로젝트 타깃 및 구성:**
+  - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 지원)
+  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.0</Version>`)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 5개를 링크하여 직접 테스트)
+- **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
+  ```powershell
+  ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"
+  ```
+
+## 4. 빌드 명령, 테스트 및 배포 경로
+
+- **단위 테스트 (`net8.0` xUnit):**
+  ```powershell
+  dotnet test "UNBEATABLE.Tests\UNBEATABLE.Tests.csproj" -c Release
+  ```
+- **CLI (`net10.0`):**
+  ```powershell
+  dotnet build "BmsToUnbeatable\BmsToUnbeatable.csproj" -c Release
+  ```
+- **MelonLoader 모드 (`net472`):**
+  ```powershell
+  & "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release /t:Build /v:minimal /nologo
+  ```
+  - 다른 게임 경로로 빌드할 때: `/p:GameDir="D:\Games\UNBEATABLE"`
+- **로컬 배포 경로:** 빌드된 `UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll`을 `H:\steam\steamapps\common\UNBEATABLE\Mods\`에 복사한다 (게임 DLL·`.pdb`는 배포 zip에 포함하지 않음).
+
+## 5. GitHub 릴리스 배포 규칙
+
+- **GitHub 릴리스에 배포할 때는 빌드된 `.dll` 파일 자체를 릴리스 에셋으로 올린다.** zip으로 묶어 올리지 않는다.
+- 여러 DLL이 필요하면 각 `.dll`을 개별 에셋으로 첨부한다. (`2026-12-01` 사용자 지시)
