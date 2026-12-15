@@ -1,0 +1,22 @@
+# 실패 이력 · 미확인 검증 항목 · 다음 작업자 안내
+
+> 이 문서의 기준 시점(`2026-11-30`)에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다.
+> **"실측"** 표시는 디스크/`ilspycmd`/단위 테스트에서 직접 확인한 값, **"미확인"**은 실기 실행에서 확인할 항목이다.
+
+## 1. 시도했다가 실패한 것들 (Dead Ends)
+
+- **CLI와 모드 코어 동기화 누락 주의:** `BmsToUnbeatable/`(CLI, `net10.0`)과 `UNBEATABLE custom mode/`(모드, `net472`)은 파서·타이밍 코어 수정 시 양쪽에 함께 반영해야 한다(모드 쪽만 가변 `#WAV` 셀 폭·홀드·채널 18 플립 지원).
+- **`net472` 미지원 API:** `net472` 모드 프로젝트에서는 `double.IsFinite`와 `string.Create`를 사용할 수 없으므로 `!double.IsNaN && !double.IsInfinity` 및 `string.Format(CultureInfo.InvariantCulture, ...)`를 사용한다.
+- **`CustomSongs` 내 `.txt` 부가 파일 금지:** `CustomSongs/<곡>/` 폴더 안에 `.txt` 확장자로 부가 파일을 두면 `ArcadeSongDatabase.LoadCustoms()`가 비트맵으로 읽으려다 실패하므로 메타데이터/캐시는 `.hwa-cache` 같은 비-`.txt` 이름을 써야 한다.
+
+## 2. 미확인 항목 (인게임 실기 확인 필요)
+
+- `v0.2.0`의 `ArcadeSongDatabase.Awake` Prefix 단일 패스 로드 동작
+- `.hwa-cache` 캐시 적중/무효화 동작
+- `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 토글의 실제 게임 실행(인게임) 확인
+- DepotDownloader 다운그레이드 기록 (현재 설치 폴더에서 미확인)
+
+## 3. 다음 작업자에게
+
+1. 작업 전 `appmanifest_2240620.acf`의 `buildid`를 기준 Build ID(**`27282936`**)와 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
+2. 인게임 동작을 확인하면 위 **미확인** 항목을 실측 결과로 갱신한다.
