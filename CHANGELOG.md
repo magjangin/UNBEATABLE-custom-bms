@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] - 2026-12-16
+
+### Changed
+- `Patches.cs`: Hardened `ArcadeSongDatabase.Awake` Harmony patch against future game updates by switching to `[HarmonyPrepare]` + `[HarmonyTargetMethod]` and cached reflection (`FieldInfo`) with candidate name fallbacks instead of fragile `____loadCustomSongs` parameter injection.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

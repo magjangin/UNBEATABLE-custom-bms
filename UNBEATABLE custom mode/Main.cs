@@ -3,7 +3,7 @@ using Arcade.Progression;
 using MelonLoader;
 using UnbeatableCustomMode;
 
-[assembly: MelonInfo(typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.2.1", "hwa")]
+[assembly: MelonInfo(typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.2.2", "hwa")]
 [assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]
 
 namespace UnbeatableCustomMode;
