@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] - 2026-12-16
+
+### Changed
+- `Main.cs`: Resolved `MainProgressionContainer.unlockAll` via reflection with candidate member fallbacks so future game updates cannot trigger a JIT `TypeLoadException`/`MissingFieldException` before custom songs convert.
+- `UNBEATABLE custom mode.csproj`: Resolved `MSB3270` architecture mismatch warning against x64 MelonLoader assemblies for clean zero-warning Release builds.
+
 ## [0.2.2] - 2026-12-16
 
 ### Changed
