@@ -1,11 +1,12 @@
 # 환경 · 버전 · 빌드 · 배포
 
-> 최종 갱신: `2026-11-30` (`v0.2.0` 감사·테스트·패치 정리, 릴리스 규칙 `2026-12-01` 반영).
+> 최종 갱신: `2026-12-16` (`v0.2.20` 20회차 감사·성능·업데이트 내성·테스트·문서화 완료).
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`)
-- **버전:** `0.2.0` (`Main.cs`, `AssemblyInfo.cs`, `BmsToUnbeatable.csproj`)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 55개 테스트)
+- **버전:** `0.2.20` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
+- **버전 정책:** 패치 번호가 50 이상에 도달하면 마이너 버전을 올린다(`v0.2.1`~`v0.2.50` → `v0.3.0`).
 - **솔루션:** `UNBEATABLE custom mode.slnx`
 - **git 원격:**
   - `origin`: `https://github.com/magjangin/UNBEATABLE-custom-bms.git`
@@ -33,9 +34,9 @@
   - 설치된 MelonLoader: `0.7.3.0` (`MelonLoader\net472\MelonLoader.dll`, `0Harmony.dll`)
   - 참조 어셈블리: `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`
 - **프로젝트 타깃 및 구성:**
-  - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 지원)
-  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.0</Version>`)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 5개를 링크하여 직접 테스트)
+  - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
+  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.20</Version>`, `ModMetadata.cs` 포함 6개 코어 파일 링크)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 7개를 링크하여 55개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"
