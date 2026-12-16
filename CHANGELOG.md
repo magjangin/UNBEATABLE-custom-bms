@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.13] - 2026-12-16
+
+### Changed
+- `BmsTiming.cs`: Deduplicated `BpmTimeline` entries so same-timestamp BPM overrides (e.g., measure 0 frac 0) replace the existing point and consecutive identical BPM values do not bloat `[TimingPoints]`.
+- `UNBEATABLE.Tests`: Added `BpmTimeline` deduplication unit test.
+
 ## [0.2.12] - 2026-12-16
 
 ### Added

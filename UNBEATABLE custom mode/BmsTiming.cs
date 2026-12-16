@@ -140,7 +140,7 @@ public sealed class BmsTiming
                 prevBpm = bpmAfter;
 
                 if (ev.Kind == EventKind.Bpm)
-                    BpmTimeline.Add((arrivalTime, bpmAfter));
+                    RecordBpmPoint(arrivalTime, bpmAfter);
             }
 
             double endDur = (1.0 - prevFrac) * lengthRatio * 240000.0 / prevBpm;
@@ -197,6 +197,22 @@ public sealed class BmsTiming
             return chosen.ArrivalTime;
 
         return chosen.DepartureTime + (fraction - chosen.Fraction) * lengthRatio * 240000.0 / chosen.BpmAfter;
+    }
+
+    private void RecordBpmPoint(double timeMs, double bpm)
+    {
+        if (BpmTimeline.Count > 0)
+        {
+            var last = BpmTimeline[BpmTimeline.Count - 1];
+            if (Math.Abs(timeMs - last.TimeMs) < 1e-6)
+            {
+                BpmTimeline[BpmTimeline.Count - 1] = (last.TimeMs, bpm);
+                return;
+            }
+            if (Math.Abs(bpm - last.Bpm) < 1e-6)
+                return;
+        }
+        BpmTimeline.Add((timeMs, bpm));
     }
 
     private static double GetMeasureLengthRatio(BmsChart chart, int measure)
