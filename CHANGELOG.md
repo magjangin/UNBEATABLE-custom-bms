@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.10] - 2026-12-16
+
+### Changed
+- `HwaSongLoader.cs`: Eliminated redundant `.hwa-cache` disk rewrites when all charts in a folder are cache hits, consolidated `outDir` scanning into a single `Directory.GetFiles` call per song, guarded null/empty environment paths, and added a startup summary log with elapsed milliseconds.
+
 ## [0.2.9] - 2026-12-16
 
 ### Changed
