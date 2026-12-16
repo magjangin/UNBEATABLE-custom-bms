@@ -31,5 +31,5 @@
   - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`
-  - **CLI (`BmsToUnbeatable\`):** `Program.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`
+  - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
   - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`

@@ -1,5 +1,8 @@
+using System.Text;
 using BmsToUnbeatable;
 using UnbeatableCustomMode;
+
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 if (args.Length < 3)
 {
@@ -21,7 +24,7 @@ string bmsPath = args[0];
 string audioPath = args[1];
 string songFolderName = args[2];
 
-string? outRoot = null;
+string outRoot = null;
 string difficulty = "Hard";
 string creator = "";
 

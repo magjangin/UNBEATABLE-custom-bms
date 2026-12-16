@@ -5,7 +5,7 @@
 
 ## 1. 시도했다가 실패한 것들 (Dead Ends)
 
-- **CLI와 모드 코어 동기화 누락 주의:** `BmsToUnbeatable/`(CLI, `net10.0`)과 `UNBEATABLE custom mode/`(모드, `net472`)은 파서·타이밍 코어 수정 시 양쪽에 함께 반영해야 한다(모드 쪽만 가변 `#WAV` 셀 폭·홀드·채널 18 플립 지원).
+- **CLI와 모드 코어 공유 구조 유지:** `BmsToUnbeatable/`(CLI, `net10.0`)은 `UNBEATABLE custom mode/`(모드, `net472`)의 순수 C# 코어 5개(`BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter`)를 링크하므로 코어 수정 시 양쪽에 자동 반영된다. 단, `net472` 미지원 API 사용 금지 규칙을 항상 지켜야 한다.
 - **`net472` 미지원 API:** `net472` 모드 프로젝트에서는 `double.IsFinite`와 `string.Create`를 사용할 수 없으므로 `!double.IsNaN && !double.IsInfinity` 및 `string.Format(CultureInfo.InvariantCulture, ...)`를 사용한다.
 - **`CustomSongs` 내 `.txt` 부가 파일 금지:** `CustomSongs/<곡>/` 폴더 안에 `.txt` 확장자로 부가 파일을 두면 `ArcadeSongDatabase.LoadCustoms()`가 비트맵으로 읽으려다 실패하므로 메타데이터/캐시는 `.hwa-cache` 같은 비-`.txt` 이름을 써야 한다.
 
