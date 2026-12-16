@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using BmsToUnbeatable;
 using UnbeatableCustomMode;
@@ -7,8 +6,7 @@ Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 if (args.Length == 1 && (args[0] == "--version" || args[0] == "-v"))
 {
-    var ver = Assembly.GetExecutingAssembly().GetName().Version;
-    Console.WriteLine($"BmsToUnbeatable {(ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.11")}");
+    Console.WriteLine($"BmsToUnbeatable {ModMetadata.Version}");
     return 0;
 }
 
@@ -36,8 +34,7 @@ for (int i = 3; i < args.Length; i++)
             return 0;
         case "--version":
         case "-v":
-            var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            Console.WriteLine($"BmsToUnbeatable {(ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.11")}");
+            Console.WriteLine($"BmsToUnbeatable {ModMetadata.Version}");
             return 0;
         case "--out":
             if (i + 1 >= args.Length)

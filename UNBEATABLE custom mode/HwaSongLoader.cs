@@ -18,8 +18,6 @@ namespace UnbeatableCustomMode;
 /// </summary>
 public static class HwaSongLoader
 {
-    private const string CacheFormatVersion = "v0.2.16";
-
     private sealed class ConversionStats
     {
         public int SongFolders;
@@ -101,7 +99,7 @@ public static class HwaSongLoader
         SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
         SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
 
-        var cache = HwaCacheStore.Load(outDir, CacheFormatVersion);
+        var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion);
         var nextCache = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
         bool cacheDirty = false;
         string fallbackStageCover = null;
@@ -204,7 +202,7 @@ public static class HwaSongLoader
 
         if (cacheDirty || nextCache.Count != cache.Count)
         {
-            HwaCacheStore.Save(outDir, CacheFormatVersion, nextCache.Values);
+            HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, nextCache.Values);
         }
 
         PruneStaleCharts(existingOutFiles, songName, claimed.Keys, logger);
