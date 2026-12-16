@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.6] - 2026-12-16
+
+### Changed
+- `BmsChart.cs`: Cached `MaxMeasure` incrementally in `AddChannelData` for O(1) lookups (eliminating repeated LINQ `.Max()` scans), guarded negative measures/empty layer strings, and removed unused `System.Linq` dependency.
+- `UNBEATABLE.Tests`: Added sparse/out-of-order `MaxMeasure` and capped-LCM duplicate-layer merge tests.
+
 ## [0.2.5] - 2026-12-16
 
 ### Changed
