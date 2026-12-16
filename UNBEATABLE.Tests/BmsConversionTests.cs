@@ -502,4 +502,33 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(expectedOk, ok);
         Assert.Equal(expectedValue, actual);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parser_DecodesUtf16BomBmsFiles(bool bigEndian)
+    {
+        string bms = "#TITLE 유니코드 곡\r\n#ARTIST 화영왕\r\n#BPM 160\r\n#WAV01 Default.wav\r\n#00011:0100\r\n";
+        Encoding enc = new UnicodeEncoding(bigEndian: bigEndian, byteOrderMark: true);
+        string filePath = Path.Combine(_tempDir, bigEndian ? "utf16be.bms" : "utf16le.bms");
+        File.WriteAllText(filePath, bms, enc);
+
+        var chart = BmsParser.Parse(filePath);
+
+        Assert.Equal("유니코드 곡", chart.Title);
+        Assert.Equal("화영왕", chart.Artist);
+        Assert.Equal(160.0, chart.InitialBpm, 3);
+        Assert.Equal("Default.wav", chart.WavDefs["01"]);
+    }
+
+    [Fact]
+    public void Parser_HandlesEmptyAndNullInputsGracefully()
+    {
+        Assert.Equal(string.Empty, BmsParser.DecodeBmsBytes(Array.Empty<byte>()));
+        Assert.Equal(string.Empty, BmsParser.DecodeBmsBytes(null));
+
+        var chart = BmsParser.ParseContent(null);
+        Assert.Equal(130.0, chart.InitialBpm, 3);
+        Assert.Equal(0, chart.MaxMeasure);
+    }
 }
