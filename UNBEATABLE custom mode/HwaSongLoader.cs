@@ -18,7 +18,7 @@ namespace UnbeatableCustomMode;
 /// </summary>
 public static class HwaSongLoader
 {
-    private const string CacheFormatVersion = "v0.2.15";
+    private const string CacheFormatVersion = "v0.2.16";
 
     private sealed class ConversionStats
     {
