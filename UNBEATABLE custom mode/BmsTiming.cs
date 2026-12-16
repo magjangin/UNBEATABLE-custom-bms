@@ -18,8 +18,10 @@ public sealed class BmsTiming
     // DepartureTime is the post-STOP time after any STOPs at Fraction have elapsed.
     private readonly record struct Breakpoint(double Fraction, double ArrivalTime, double DepartureTime, double BpmAfter);
 
-    private readonly Dictionary<int, List<Breakpoint>> _measureBreakpoints = new();
-    private readonly Dictionary<int, double> _measureLengthRatio = new();
+    private readonly Breakpoint[][] _measureBreakpoints;
+    private readonly double[] _measureLengthRatio;
+    private readonly double _endTimeMs;
+    private readonly double _endBpm;
 
     public List<(double TimeMs, double Bpm)> BpmTimeline { get; } = new();
 
@@ -29,14 +31,19 @@ public sealed class BmsTiming
         double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : 130.0;
         BpmTimeline.Add((0.0, currentBpm));
 
-        int lastMeasure = chart.MaxMeasure;
+        int lastMeasure = Math.Max(0, chart.MaxMeasure);
+        _measureBreakpoints = new Breakpoint[lastMeasure + 1][];
+        _measureLengthRatio = new double[lastMeasure + 1];
+
+        var events = new List<(double Frac, EventKind Kind, int Order, double Value)>();
+        var breakpoints = new List<Breakpoint>();
 
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
             double lengthRatio = GetMeasureLengthRatio(chart, measure);
             _measureLengthRatio[measure] = lengthRatio;
 
-            var events = new List<(double Frac, EventKind Kind, int Order, double Value)>();
+            events.Clear();
             int order = 0;
 
             if (chart.HasNonEmptyChannel(measure, "03"))
@@ -74,6 +81,13 @@ public sealed class BmsTiming
                 }
             }
 
+            if (events.Count == 0)
+            {
+                _measureBreakpoints[measure] = new[] { new Breakpoint(0.0, currentTime, currentTime, currentBpm) };
+                currentTime += lengthRatio * 240000.0 / currentBpm;
+                continue;
+            }
+
             // Stable sort: at identical Frac, BPM changes precede STOPs so STOP duration uses the new BPM.
             events.Sort((a, b) =>
             {
@@ -84,7 +98,8 @@ public sealed class BmsTiming
                 return a.Order.CompareTo(b.Order);
             });
 
-            var breakpoints = new List<Breakpoint> { new(0.0, currentTime, currentTime, currentBpm) };
+            breakpoints.Clear();
+            breakpoints.Add(new Breakpoint(0.0, currentTime, currentTime, currentBpm));
             double prevFrac = 0.0, prevTime = currentTime, prevBpm = currentBpm;
 
             foreach (var ev in events)
@@ -132,20 +147,50 @@ public sealed class BmsTiming
             currentTime = prevTime + endDur;
             currentBpm = prevBpm;
 
-            _measureBreakpoints[measure] = breakpoints;
+            _measureBreakpoints[measure] = breakpoints.ToArray();
         }
+
+        _endTimeMs = currentTime;
+        _endBpm = currentBpm;
     }
 
     public double GetTime(int measure, double fraction)
     {
+        if (measure < 0) return 0.0;
+        if (measure >= _measureBreakpoints.Length)
+        {
+            double extraMeasures = (measure - _measureBreakpoints.Length) + fraction;
+            return _endTimeMs + extraMeasures * 240000.0 / _endBpm;
+        }
+
         var breakpoints = _measureBreakpoints[measure];
         double lengthRatio = _measureLengthRatio[measure];
 
-        Breakpoint chosen = breakpoints[0];
-        foreach (var bp in breakpoints)
+        Breakpoint chosen;
+        if (breakpoints.Length == 1)
         {
-            if (bp.Fraction <= fraction + FracEpsilon) chosen = bp;
-            else break;
+            chosen = breakpoints[0];
+        }
+        else
+        {
+            int lo = 0;
+            int hi = breakpoints.Length - 1;
+            int best = 0;
+            double threshold = fraction + FracEpsilon;
+            while (lo <= hi)
+            {
+                int mid = lo + ((hi - lo) >> 1);
+                if (breakpoints[mid].Fraction <= threshold)
+                {
+                    best = mid;
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+            chosen = breakpoints[best];
         }
 
         if (Math.Abs(chosen.Fraction - fraction) < FracEpsilon)
