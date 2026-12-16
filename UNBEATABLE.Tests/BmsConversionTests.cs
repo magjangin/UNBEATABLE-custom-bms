@@ -618,4 +618,13 @@ public sealed class BmsConversionTests : IDisposable
         var tokens = chart.GetChannel(0, "11");
         Assert.Equal(new[] { "01", "00" }, tokens);
     }
+
+    [Fact]
+    public void ModMetadata_VersionConstantsAreConsistent()
+    {
+        Assert.True(Version.TryParse(ModMetadata.Version, out var v));
+        Assert.Equal(ModMetadata.Version + ".0", ModMetadata.AssemblyVersion);
+        Assert.Equal("v" + ModMetadata.Version, ModMetadata.CacheFormatVersion);
+        Assert.True(v.Major >= 0 && v.Minor >= 0 && v.Build >= 0);
+    }
 }

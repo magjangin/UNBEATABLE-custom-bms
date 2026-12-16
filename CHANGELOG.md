@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.17] - 2026-12-16
+
+### Changed
+- `ModMetadata.cs`: Introduced a single source of truth for version strings (`Version`, `AssemblyVersion`, `CacheFormatVersion`) shared across `Main.cs`, `Properties/AssemblyInfo.cs`, `HwaSongLoader.cs`, `BmsToUnbeatable/Program.cs`, and `UNBEATABLE.Tests`.
+
 ## [0.2.16] - 2026-12-16
 
 ### Changed

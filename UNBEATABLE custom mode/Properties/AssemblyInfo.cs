@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using UnbeatableCustomMode;
 
 // 어셈블리에 대한 일반 정보는 다음 특성 집합을 통해 
 // 제어됩니다. 어셈블리와 관련된 정보를 수정하려면
@@ -29,5 +30,5 @@ using System.Runtime.InteropServices;
 //      빌드 번호
 //      수정 버전
 //
-[assembly: AssemblyVersion("0.2.16.0")]
-[assembly: AssemblyFileVersion("0.2.16.0")]
+[assembly: AssemblyVersion(ModMetadata.AssemblyVersion)]
+[assembly: AssemblyFileVersion(ModMetadata.AssemblyVersion)]
