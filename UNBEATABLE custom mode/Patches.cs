@@ -61,6 +61,9 @@ public static class ForceLoadCustomSongsPatch
             return false;
         }
 
+        UnbeatableModEntry.Log?.Msg(
+            $"ForceLoadCustomSongsPatch bound (game={Application.version}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}).");
+
         return true;
     }
 
@@ -100,9 +103,16 @@ public static class ForceLoadCustomSongsPatch
             var existing = __instance.SelectableCategories;
             if (existing == null || existing.Contains(customCategory)) return;
 
-            var categories = existing.ToList();
-            categories.Add(customCategory);
-            SelectableCategoriesProperty.SetValue(__instance, categories);
+            if (SelectableCategoriesProperty.CanWrite)
+            {
+                var categories = existing.ToList();
+                categories.Add(customCategory);
+                SelectableCategoriesProperty.SetValue(__instance, categories);
+            }
+            else if (existing is System.Collections.Generic.IList<BeatmapIndex.Category> mutableList && !mutableList.IsReadOnly)
+            {
+                mutableList.Add(customCategory);
+            }
         }
         catch (Exception ex)
         {
