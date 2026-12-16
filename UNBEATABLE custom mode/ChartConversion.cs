@@ -158,7 +158,7 @@ public static class ChartConversion
                 if (BmsChart.IsEmptyToken(token)) continue;
 
                 string name = chart.WavDefs.TryGetValue(token, out var filename)
-                    ? Path.GetFileNameWithoutExtension(filename).Trim()
+                    ? SafeGetFileNameWithoutExtension(filename)
                     : null;
 
                 bool? isRealTurn = name switch
@@ -180,7 +180,7 @@ public static class ChartConversion
         return events;
     }
 
-    private readonly record struct RawHit(double TimeMs, int Height, int Side, string BaseType);
+    private readonly record struct RawHit(double TimeMs, int Seq, int Height, int Side, string BaseType);
 
     private sealed class HoldKeyComparer : IEqualityComparer<(int Side, int Height, string BaseType)>
     {
@@ -208,6 +208,7 @@ public static class ChartConversion
         Action<string> logWarning = null)
     {
         var raw = new List<RawHit>();
+        int seq = 0;
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
@@ -231,19 +232,26 @@ public static class ChartConversion
                         continue;
                     }
 
-                    string name = StripHoldEndSuffix(Path.GetFileNameWithoutExtension(filename).Trim());
+                    string name = StripHoldEndSuffix(SafeGetFileNameWithoutExtension(filename));
                     double t = timing.GetTime(measure, (double)i / tokens.Count);
-                    raw.Add(new RawHit(t, height, side, name));
+                    raw.Add(new RawHit(t, seq++, height, side, name));
                 }
             }
         }
 
-        var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
-        var outNotes = new List<OutNote>();
-
-        // LINQ OrderBy is stable, preserving insertion order for simultaneous hits.
-        foreach (var hit in raw.OrderBy(r => r.TimeMs))
+        raw.Sort((a, b) =>
         {
+            int cmp = a.TimeMs.CompareTo(b.TimeMs);
+            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
+        });
+
+        var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
+        var outNotes = new List<(OutNote Note, int Seq)>(raw.Count);
+        int outSeq = 0;
+
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var hit = raw[i];
             if (!TypeEncoding.TryGetValue(hit.BaseType, out var enc))
             {
                 logWarning?.Invoke($"'{songName}': unknown note type WAV name '{hit.BaseType}' - skipped.");
@@ -261,7 +269,7 @@ public static class ChartConversion
                         continue;
                     }
 
-                    outNotes.Add(new OutNote
+                    outNotes.Add((new OutNote
                     {
                         TimeMs = start.TimeMs,
                         HeightIndex = start.Height,
@@ -270,7 +278,7 @@ public static class ChartConversion
                         HitSound = enc.HitSound,
                         IsBrawl = false,
                         EndTimeMs = hit.TimeMs
-                    });
+                    }, outSeq++));
                     pendingStart.Remove(key);
                 }
                 else
@@ -280,7 +288,7 @@ public static class ChartConversion
                 continue;
             }
 
-            outNotes.Add(new OutNote
+            outNotes.Add((new OutNote
             {
                 TimeMs = hit.TimeMs,
                 HeightIndex = hit.Height,
@@ -289,7 +297,7 @@ public static class ChartConversion
                 HitSound = enc.HitSound,
                 IsBrawl = enc.IsBrawl,
                 EndTimeMs = null
-            });
+            }, outSeq++));
         }
 
         foreach (var kvp in pendingStart)
@@ -297,7 +305,36 @@ public static class ChartConversion
             logWarning?.Invoke($"'{songName}': unmatched '{kvp.Key.BaseType}' start with no paired end at {kvp.Value.TimeMs:F0}ms (Side={kvp.Key.Side},Height={kvp.Key.Height}) - dropped.");
         }
 
-        return outNotes.OrderBy(n => n.TimeMs).ToList();
+        outNotes.Sort((a, b) =>
+        {
+            int cmp = a.Note.TimeMs.CompareTo(b.Note.TimeMs);
+            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
+        });
+
+        var result = new List<OutNote>(outNotes.Count);
+        for (int i = 0; i < outNotes.Count; i++)
+            result.Add(outNotes[i].Note);
+        return result;
+    }
+
+    /// <summary>
+    /// Extracts the filename stem without calling Path.GetFileNameWithoutExtension, which throws
+    /// ArgumentException on net472 when a #WAV definition contains quotes or illegal path characters.
+    /// </summary>
+    public static string SafeGetFileNameWithoutExtension(string rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
+
+        string s = rawPath.Trim().Trim('"', '\'').Trim();
+        int slash = s.LastIndexOfAny(new[] { '/', '\\' });
+        if (slash >= 0)
+            s = s.Substring(slash + 1);
+
+        int dot = s.LastIndexOf('.');
+        if (dot > 0)
+            s = s.Substring(0, dot);
+
+        return s.Trim();
     }
 
     public static string StripHoldEndSuffix(string name)

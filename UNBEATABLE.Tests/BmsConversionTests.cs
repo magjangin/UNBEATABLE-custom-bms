@@ -461,4 +461,31 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Contains("Creator:Cre ator", content);
         Assert.Contains("Source:Gen re", content);
     }
+
+    [Fact]
+    public void BuildNotes_HandlesQuotedAndSubdirWavPathsWithoutThrowing()
+    {
+        string bms = """
+            #BPM 120
+            #WAV01 "Default.wav"
+            #WAV02 sfx/sub\Hold.ogg
+            #WAV03 "sfx/Hold_end.ogg"
+            #WAV04 bad|name<>.wav
+            #00011:01020304
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+        var warnings = new List<string>();
+
+        var notes = ChartConversion.BuildNotes(chart, timing, "PathSafety", warnings.Add);
+
+        Assert.Equal(2, notes.Count);
+        Assert.False(notes[0].IsHoldType);
+        Assert.True(notes[1].IsHoldType);
+        Assert.Equal(500.0, notes[1].TimeMs, 3);
+        Assert.Equal(1000.0, notes[1].EndTimeMs!.Value, 3);
+        Assert.Single(warnings);
+        Assert.Contains("unknown note type", warnings[0], StringComparison.OrdinalIgnoreCase);
+    }
 }
