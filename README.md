@@ -124,4 +124,4 @@ BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <CustomSongsRoot
 - **견고한 파싱과 예외 격리:** 잘못된 `#BPM`/`#STOP`/`02` 변박(`Infinity`, `NaN`, 음수, 0)이나 깨진 `03` 16진 BPM 토큰은 곡 전체를 중단시키지 않고 해당 항목만 무시하며, 한 곡 폴더에 여러 BMS가 있을 때 하나가 실패해도 나머지 차트는 계속 변환됩니다.
 - **중복 라인·변속·STOP 정밀 처리:** 같은 마디·채널에 여러 줄이 들어온 경우 덮어쓰지 않고 LCM 그리드로 병합하며, STOP 정지 구간의 시작 지점에 놓인 노트는 정지 전 시각을 유지합니다.
 - **빠른 재실행:** 음원·커버·BGA는 크기와 수정 시각이 같으면 복사를 건너뛰며, BMS 역시 `.hwa-cache`를 통해 변경분만 다시 변환합니다.
-- **참고:** CLI(`BmsToUnbeatable`)는 v1이라 홀드·플립을 지원하지 않습니다. 전체 기능은 MelonLoader 모드를 사용하세요.
+- **참고:** CLI(`BmsToUnbeatable`)는 모드와 동일한 변환 코어(`ChartConversion`, `BmsParser`, `BmsTiming`, `UnbeatableExporter`)를 공유하므로 홀드·채널 18 플립·가변 `#WAV` 셀 폭·Shift-JIS 인코딩을 모두 동일하게 지원합니다.
