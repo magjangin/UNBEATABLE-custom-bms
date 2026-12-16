@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -109,7 +110,7 @@ public static class ForceLoadCustomSongsPatch
                 categories.Add(customCategory);
                 SelectableCategoriesProperty.SetValue(__instance, categories);
             }
-            else if (existing is System.Collections.Generic.IList<BeatmapIndex.Category> mutableList && !mutableList.IsReadOnly)
+            else if (existing is IList<BeatmapIndex.Category> mutableList && !mutableList.IsReadOnly)
             {
                 mutableList.Add(customCategory);
             }
