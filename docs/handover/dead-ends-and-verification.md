@@ -1,6 +1,6 @@
 # 실패 이력 · 미확인 검증 항목 · 다음 작업자 안내
 
-> 이 문서의 기준 시점(`2026-11-30`)에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다.
+> 이 문서의 기준 시점(`2026-12-16`, `v0.2.20`)에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다.
 > **"실측"** 표시는 디스크/`ilspycmd`/단위 테스트에서 직접 확인한 값, **"미확인"**은 실기 실행에서 확인할 항목이다.
 
 ## 1. 시도했다가 실패한 것들 (Dead Ends)
@@ -11,9 +11,9 @@
 
 ## 2. 미확인 항목 (인게임 실기 확인 필요)
 
-- `v0.2.0`의 `ArcadeSongDatabase.Awake` Prefix 단일 패스 로드 동작
-- `.hwa-cache` 캐시 적중/무효화 동작
-- `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 토글의 실제 게임 실행(인게임) 확인
+- `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작
+- `.hwa-cache` 캐시 적중/무효화 및 `#STAGEFILE` `.png` 커버 폴백 동작
+- `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 리플렉션 토글의 실제 게임 실행(인게임) 확인
 - DepotDownloader 다운그레이드 기록 (현재 설치 폴더에서 미확인)
 
 ## 3. 다음 작업자에게
