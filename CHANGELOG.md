@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.8] - 2026-12-16
+
+### Changed
+- `ChartConversion.cs`: Added `SafeGetFileNameWithoutExtension` so quoted or illegal-character `#WAV` filenames never throw `ArgumentException` on `net472`; replaced LINQ `OrderBy` sort allocations in `BuildNotes` with deterministic in-place `List.Sort`.
+- `UNBEATABLE.Tests`: Added quoted/subdirectory/illegal-char `#WAV` path resilience tests.
+
 ## [0.2.7] - 2026-12-16
 
 ### Changed
