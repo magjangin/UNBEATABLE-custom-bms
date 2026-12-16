@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.7] - 2026-12-16
+
+### Changed
+- `UnbeatableExporter.cs`: Replaced intermediate `List<string>` + LINQ `OrderBy` allocations with a pre-sized `StringBuilder` and in-place deterministic `List.Sort`, sanitized `\r`/`\n` in metadata headers, guarded `HeightIndex` bounds, and switched to atomic `.tmp` + move file writes so crashes never leave partial `.txt` charts.
+- `UNBEATABLE.Tests`: Added metadata newline sanitization and atomic export cleanup tests.
+
 ## [0.2.6] - 2026-12-16
 
 ### Changed
