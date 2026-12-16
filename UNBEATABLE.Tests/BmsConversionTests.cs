@@ -599,4 +599,23 @@ public sealed class BmsConversionTests : IDisposable
     {
         Assert.Equal(expected, ChartConversion.IsValidSongFolderName(name));
     }
+
+    [Fact]
+    public void Parser_ParsesStageFileAndTruncatesNonMultipleTokenLengthsSafely()
+    {
+        string bms = """
+            #TITLE StageTest
+            #STAGEFILE jacket.png
+            #BPM 120
+            #WAV01 Default.wav
+            #00011:01001
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        Assert.Equal("jacket.png", chart.StageFile);
+
+        // 5 chars with width 2 -> 2 complete tokens ("01", "00"), trailing incomplete char ignored safely.
+        var tokens = chart.GetChannel(0, "11");
+        Assert.Equal(new[] { "01", "00" }, tokens);
+    }
 }
