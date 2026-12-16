@@ -627,4 +627,93 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal("v" + ModMetadata.Version, ModMetadata.CacheFormatVersion);
         Assert.True(v.Major >= 0 && v.Minor >= 0 && v.Build >= 0);
     }
+
+    [Fact]
+    public void FullPipeline_ExportsAllNineNoteTypesAndChannel18EventsCorrectly()
+    {
+        string bms = """
+            #TITLE AllTypes
+            #ARTIST Tester
+            #GENRE Rock
+            #BPM 120
+            #WAV01 Default.wav
+            #WAV02 Dodge.wav
+            #WAV03 Setpiece.wav
+            #WAV04 Hold.wav
+            #WAV05 Hold_end.wav
+            #WAV06 Double.wav
+            #WAV07 Double end.wav
+            #WAV08 Spam.wav
+            #WAV09 Spam_end.wav
+            #WAV0A Freestyle.wav
+            #WAV0B Nothing.wav
+            #WAV0C Brawl.wav
+            #WAV0D Flip.wav
+            #00016:0102030C
+            #00112:04050607
+            #00211:08090A0B
+            #00218:0D0B0000
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+        var warnings = new List<string>();
+        var notes = ChartConversion.BuildNotes(chart, timing, "AllTypes", warnings.Add);
+        var ch18 = ChartConversion.CollectChannel18Events(chart, timing, "AllTypes", warnings.Add);
+
+        Assert.Empty(warnings);
+        Assert.Equal(9, notes.Count);
+        Assert.Equal(2, ch18.Count);
+        Assert.True(ch18[0].IsRealTurn);
+        Assert.False(ch18[1].IsRealTurn);
+
+        string outDir = Path.Combine(_tempDir, "AllTypes");
+        UnbeatableExporter.Export(chart, timing, notes, ch18, outDir, "music.ogg", "UNBEATABLE", "Tester");
+
+        string content = File.ReadAllText(Path.Combine(outDir, "UNBEATABLE.txt"));
+        Assert.Contains("200,192,0,1,0,0:0:0:0:", content);       // Default (Right Top)
+        Assert.Contains("200,192,500,1,2,0:0:0:0:", content);     // Dodge (Whistle=2)
+        Assert.Contains("200,192,1000,1,4,0:0:0:0:", content);    // Setpiece (Finish=4)
+        Assert.Contains("200,192,1500,1,0,3:0:0:0:", content);    // Brawl (hitSample[0]=3)
+        Assert.Contains("300,192,2000,128,0,2500:0:0:0:0:", content); // Hold (Low, type=128)
+        Assert.Contains("300,192,3000,128,2,3500:0:0:0:0:", content); // Double (Low, Whistle=2)
+        Assert.Contains("480,192,4000,128,4,4500:0:0:0:0:", content); // Spam (Mid, Finish=4)
+        Assert.Contains("380,192,4000,1,0,0:0:0:0:", content);    // Channel 18 Flip (real turn)
+        Assert.Contains("380,192,4500,1,2,0:0:0:0:", content);    // Channel 18 Nothing (center flourish)
+    }
+
+    [Fact]
+    public void FullPipeline_LargeChartStressTest_CompletesQuicklyWithoutNonFiniteValues()
+    {
+        var sb = new StringBuilder(128 * 1024);
+        sb.AppendLine("#TITLE Stress500");
+        sb.AppendLine("#ARTIST Bench");
+        sb.AppendLine("#BPM 150");
+        sb.AppendLine("#WAV01 Default.wav");
+        sb.AppendLine("#BPM01 180");
+        sb.AppendLine("#BPM02 140");
+        sb.AppendLine("#STOP01 24");
+
+        for (int m = 0; m < 500; m++)
+        {
+            if (m % 5 == 0) sb.AppendLine($"#{m:D3}08:0102");
+            if (m % 10 == 0) sb.AppendLine($"#{m:D3}09:0001");
+            sb.AppendLine($"#{m:D3}11:01010101");
+            sb.AppendLine($"#{m:D3}14:01010101");
+        }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var chart = BmsParser.ParseContent(sb.ToString());
+        var timing = new BmsTiming(chart);
+        var notes = ChartConversion.BuildNotes(chart, timing, "Stress500");
+        var ch18 = ChartConversion.CollectChannel18Events(chart, timing, "Stress500");
+        string outDir = Path.Combine(_tempDir, "Stress500");
+        UnbeatableExporter.Export(chart, timing, notes, ch18, outDir, "music.ogg", "Hard", "Bench");
+        sw.Stop();
+
+        Assert.Equal(4000, notes.Count);
+        Assert.All(notes, n => Assert.True(!double.IsNaN(n.TimeMs) && !double.IsInfinity(n.TimeMs)));
+        Assert.True(File.Exists(Path.Combine(outDir, "Hard.txt")));
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Expected < 2000ms, took {sw.ElapsedMilliseconds}ms");
+    }
 }
