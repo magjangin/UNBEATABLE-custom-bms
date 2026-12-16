@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.12] - 2026-12-16
+
+### Added
+- `BmsParser.cs`: Added UTF-16 LE (`FF FE`) and UTF-16 BE (`FE FF`) BOM detection in `DecodeBmsBytes` so Notepad/editor-saved UTF-16 BMS files decode cleanly instead of falling back to Shift-JIS.
+- `UNBEATABLE.Tests`: Added UTF-16 LE/BE BOM and null/empty input tests.
+
 ## [0.2.11] - 2026-12-16
 
 ### Added
