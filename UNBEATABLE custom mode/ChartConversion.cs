@@ -350,6 +350,14 @@ public static class ChartConversion
         return s.Trim();
     }
 
+    public static bool IsValidSongFolderName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        if (name == "." || name == "..") return false;
+        if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
+        return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+    }
+
     public static string StripHoldEndSuffix(string name)
     {
         if (name.EndsWith(" end", StringComparison.OrdinalIgnoreCase))
