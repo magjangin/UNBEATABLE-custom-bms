@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.5] - 2026-12-16
+
+### Changed
+- `BmsParser.cs`: Eliminated per-line `Regex.Match` overhead by switching to a zero-regex scanner prioritizing measure data lines (`#dddcc:`), cached the strict `UTF8Encoding` instance, and enforced whitespace boundaries on `#TITLE`/`#ARTIST`/`#GENRE` so prefixed extensions like `#ARTIST_URL` or `#TITLE2` do not overwrite metadata.
+- `UNBEATABLE.Tests`: Added header directive boundary and tab-separator parser tests.
+
 ## [0.2.4] - 2026-12-16
 
 ### Changed
