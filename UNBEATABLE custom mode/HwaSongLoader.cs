@@ -19,7 +19,7 @@ namespace UnbeatableCustomMode;
 public static class HwaSongLoader
 {
     private const string CacheFileName = ".hwa-cache";
-    private const string CacheFormatVersion = "v0.2.5";
+    private const string CacheFormatVersion = "v0.2.6";
 
     private sealed class CacheEntry
     {
