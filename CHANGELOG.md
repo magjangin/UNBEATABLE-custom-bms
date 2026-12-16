@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.20] - 2026-12-16
+
+### Changed
+- Updated `README.md`, `AGENTS.md`, and `docs/handover/*` (`environment-and-build.md`, `architecture-and-hooks.md`, `dead-ends-and-verification.md`) to reflect all `v0.2.1`–`v0.2.20` improvements, versioning policy, 55 passing unit tests, and local `Mods/` deployment.
+
 ## [0.2.19] - 2026-12-16
 
 ### Changed
