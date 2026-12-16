@@ -435,4 +435,30 @@ public sealed class BmsConversionTests : IDisposable
         Assert.True(merged.Count > 0 && merged.Count <= 65536);
         Assert.Equal("03", merged[0]);
     }
+
+    [Fact]
+    public void Export_SanitizesNewlinesInMetadataAndLeavesNoTmpFile()
+    {
+        var chart = new BmsChart
+        {
+            Title = "Line1\r\nLine2",
+            Artist = "Art\nist",
+            Genre = "Gen\rre",
+            InitialBpm = 120
+        };
+        var timing = new BmsTiming(chart);
+        string outDir = Path.Combine(_tempDir, "SanitizeSong");
+
+        UnbeatableExporter.Export(chart, timing, new List<OutNote>(), new List<(double, bool)>(), outDir, "music.ogg", "Hard", "Cre\nator");
+
+        string txtPath = Path.Combine(outDir, "Hard.txt");
+        Assert.True(File.Exists(txtPath));
+        Assert.False(File.Exists(txtPath + ".tmp"));
+
+        string content = File.ReadAllText(txtPath);
+        Assert.Contains("Title:Line1  Line2", content);
+        Assert.Contains("Artist:Art ist", content);
+        Assert.Contains("Creator:Cre ator", content);
+        Assert.Contains("Source:Gen re", content);
+    }
 }
