@@ -1,15 +1,18 @@
 using System;
-using Arcade.Progression;
+using System.Reflection;
 using MelonLoader;
 using UnbeatableCustomMode;
 
-[assembly: MelonInfo(typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.2.2", "hwa")]
+[assembly: MelonInfo(typeof(UnbeatableModEntry), "UNBEATABLE Custom Mode", "0.2.3", "hwa")]
 [assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]
 
 namespace UnbeatableCustomMode;
 
 public class UnbeatableModEntry : MelonMod
 {
+    private const string ProgressionTypeName = "Arcade.Progression.MainProgressionContainer, Assembly-CSharp";
+    private static readonly string[] UnlockAllMemberCandidates = { "unlockAll", "UnlockAll", "_unlockAll" };
+
     internal static MelonLogger.Instance Log { get; private set; }
 
     public override void OnInitializeMelon()
@@ -25,19 +28,52 @@ public class UnbeatableModEntry : MelonMod
 
         if (unlockAllEntry.Value)
         {
-            try
-            {
-                // Unlocks whatever content is actually loaded (base roster + Deluxe Edition, menu
-                // palettes, rhythm scenes). It cannot summon characters from DLC packs whose .dlc file
-                // isn't present in StreamingAssets/DLC - that data simply isn't on disk to unlock.
-                MainProgressionContainer.unlockAll = true;
-            }
-            catch (Exception ex)
-            {
-                LoggerInstance.Warning($"Failed to set MainProgressionContainer.unlockAll: {ex.Message}");
-            }
+            TryEnableUnlockAll(LoggerInstance);
         }
 
         HwaSongLoader.ConvertAll(LoggerInstance);
+    }
+
+    /// <summary>
+    /// Unlocks whatever content is actually loaded (base roster + Deluxe Edition, menu palettes,
+    /// rhythm scenes). Uses reflection so a game update that renames or removes
+    /// MainProgressionContainer.unlockAll cannot trigger a JIT MissingFieldException/TypeLoadException
+    /// and block custom song conversion.
+    /// </summary>
+    private static void TryEnableUnlockAll(MelonLogger.Instance logger)
+    {
+        try
+        {
+            Type progressionType = Type.GetType(ProgressionTypeName, throwOnError: false);
+            if (progressionType == null)
+            {
+                logger.Warning("MainProgressionContainer type not found; skipping UnlockAll (game update may have moved it).");
+                return;
+            }
+
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (string name in UnlockAllMemberCandidates)
+            {
+                FieldInfo field = progressionType.GetField(name, flags);
+                if (field != null && field.FieldType == typeof(bool))
+                {
+                    field.SetValue(null, true);
+                    return;
+                }
+
+                PropertyInfo prop = progressionType.GetProperty(name, flags);
+                if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool))
+                {
+                    prop.SetValue(null, true);
+                    return;
+                }
+            }
+
+            logger.Warning("MainProgressionContainer.unlockAll member not found; skipping UnlockAll.");
+        }
+        catch (Exception ex)
+        {
+            logger.Warning($"Failed to set MainProgressionContainer.unlockAll: {ex.Message}");
+        }
     }
 }
