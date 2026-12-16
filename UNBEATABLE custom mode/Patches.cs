@@ -14,17 +14,60 @@ namespace UnbeatableCustomMode;
 /// game was launched with "-customsongs" (or in the editor). Setting that flag in a Prefix
 /// lets Awake() itself append customCategory and call LoadDatabase() + RefreshSongList(true)
 /// in a single pass without a duplicate reload.
+/// Uses HarmonyPrepare + TargetMethod + cached FieldInfo reflection so game updates that rename
+/// private members degrade gracefully with a diagnostic warning instead of crashing PatchAll().
 /// </summary>
-[HarmonyPatch(typeof(ArcadeSongDatabase), "Awake")]
+[HarmonyPatch]
 public static class ForceLoadCustomSongsPatch
 {
-    private static readonly FieldInfo CustomCategoryField =
-        typeof(ArcadeSongDatabase).GetField("customCategory", BindingFlags.NonPublic | BindingFlags.Static);
+    private static readonly string[] LoadCustomSongsFieldCandidates =
+        { "_loadCustomSongs", "loadCustomSongs", "m_loadCustomSongs" };
+
+    private static readonly string[] CustomCategoryFieldCandidates =
+        { "customCategory", "_customCategory", "m_customCategory" };
+
+    private static readonly MethodInfo AwakeMethod =
+        typeof(ArcadeSongDatabase).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly FieldInfo LoadCustomSongsField = ResolveBoolField(
+        typeof(ArcadeSongDatabase),
+        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+        LoadCustomSongsFieldCandidates);
+
+    private static readonly FieldInfo CustomCategoryField = ResolveField(
+        typeof(ArcadeSongDatabase),
+        BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
+        CustomCategoryFieldCandidates);
 
     private static readonly PropertyInfo SelectableCategoriesProperty =
-        typeof(ArcadeSongDatabase).GetProperty(nameof(ArcadeSongDatabase.SelectableCategories));
+        typeof(ArcadeSongDatabase).GetProperty(
+            nameof(ArcadeSongDatabase.SelectableCategories),
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-    public static void Prefix(ArcadeSongDatabase __instance, ref bool ____loadCustomSongs)
+    [HarmonyPrepare]
+    public static bool Prepare()
+    {
+        if (AwakeMethod == null)
+        {
+            UnbeatableModEntry.Log?.Warning(
+                "ArcadeSongDatabase.Awake() was not found. A game update may have changed its signature; skipping custom-song auto-enable patch.");
+            return false;
+        }
+
+        if (LoadCustomSongsField == null)
+        {
+            UnbeatableModEntry.Log?.Warning(
+                "ArcadeSongDatabase._loadCustomSongs field was not found. A game update may have renamed it; skipping custom-song auto-enable patch.");
+            return false;
+        }
+
+        return true;
+    }
+
+    [HarmonyTargetMethod]
+    public static MethodBase TargetMethod() => AwakeMethod;
+
+    public static void Prefix(ArcadeSongDatabase __instance)
     {
         if (__instance == null || __instance.gameObject == null) return;
         if (ArcadeSongDatabase.Instance != null && ArcadeSongDatabase.Instance != __instance) return;
@@ -33,21 +76,24 @@ public static class ForceLoadCustomSongsPatch
         {
             string customSongsDir = Path.Combine(Application.persistentDataPath, "CustomSongs");
             Directory.CreateDirectory(customSongsDir);
-            ____loadCustomSongs = true;
+            LoadCustomSongsField?.SetValue(__instance, true);
         }
         catch (Exception ex)
         {
-            UnbeatableModEntry.Log?.Warning($"Failed to prepare CustomSongs directory: {ex.Message}");
+            UnbeatableModEntry.Log?.Warning($"Failed to prepare CustomSongs directory or enable _loadCustomSongs: {ex.Message}");
         }
     }
 
-    public static void Postfix(ArcadeSongDatabase __instance, bool ____loadCustomSongs)
+    public static void Postfix(ArcadeSongDatabase __instance)
     {
-        if (__instance == null || __instance.gameObject == null || !____loadCustomSongs) return;
+        if (__instance == null || __instance.gameObject == null) return;
         if (ArcadeSongDatabase.Instance != __instance) return;
 
         try
         {
+            if (LoadCustomSongsField == null || LoadCustomSongsField.GetValue(__instance) is not bool loadCustom || !loadCustom)
+                return;
+
             if (CustomCategoryField == null || SelectableCategoriesProperty == null) return;
             if (CustomCategoryField.GetValue(null) is not BeatmapIndex.Category customCategory) return;
 
@@ -62,5 +108,21 @@ public static class ForceLoadCustomSongsPatch
         {
             UnbeatableModEntry.Log?.Warning($"Failed to verify customCategory in SelectableCategories: {ex.Message}");
         }
+    }
+
+    private static FieldInfo ResolveBoolField(Type type, BindingFlags flags, string[] candidates)
+    {
+        var field = ResolveField(type, flags, candidates);
+        return field != null && field.FieldType == typeof(bool) ? field : null;
+    }
+
+    private static FieldInfo ResolveField(Type type, BindingFlags flags, string[] candidates)
+    {
+        foreach (var name in candidates)
+        {
+            var field = type.GetField(name, flags);
+            if (field != null) return field;
+        }
+        return null;
     }
 }
