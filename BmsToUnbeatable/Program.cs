@@ -1,23 +1,21 @@
+using System.Reflection;
 using System.Text;
 using BmsToUnbeatable;
 using UnbeatableCustomMode;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-if (args.Length < 3)
+if (args.Length == 1 && (args[0] == "--version" || args[0] == "-v"))
 {
-    Console.WriteLine("BmsToUnbeatable - converts a .bms/.bme/.bml chart into an UNBEATABLE custom-song folder.");
-    Console.WriteLine();
-    Console.WriteLine("Usage:");
-    Console.WriteLine("  BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <CustomSongsRoot>] [--difficulty Hard] [--creator name]");
-    Console.WriteLine();
-    Console.WriteLine("  <chart.bms>       Path to the source BMS/BME/BML file.");
-    Console.WriteLine("  <audioFile>       Path to the full song audio (mp3/ogg/wav) - BMS keysounds are NOT mixed down automatically.");
-    Console.WriteLine("  <songFolderName>  Folder name to create under the CustomSongs root.");
-    Console.WriteLine();
-    Console.WriteLine("  Default --out is %UserProfile%\\AppData\\LocalLow\\D-CELL GAMES\\UNBEATABLE\\CustomSongs");
-    Console.WriteLine("  Valid --difficulty values (BeatmapIndex.selectableDifficulties): Beginner, Easy, Normal, Hard, UNBEATABLE, Star.");
-    return 1;
+    var ver = Assembly.GetExecutingAssembly().GetName().Version;
+    Console.WriteLine($"BmsToUnbeatable {(ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.11")}");
+    return 0;
+}
+
+if (args.Length == 0 || (args.Length == 1 && (args[0] == "--help" || args[0] == "-h")) || args.Length < 3)
+{
+    PrintUsage();
+    return args.Length == 1 && (args[0] == "--help" || args[0] == "-h") ? 0 : 1;
 }
 
 string bmsPath = args[0];
@@ -25,22 +23,49 @@ string audioPath = args[1];
 string songFolderName = args[2];
 
 string outRoot = null;
-string difficulty = "Hard";
+string difficultyArg = "Hard";
 string creator = "";
 
 for (int i = 3; i < args.Length; i++)
 {
     switch (args[i])
     {
-        case "--out" when i + 1 < args.Length:
+        case "--help":
+        case "-h":
+            PrintUsage();
+            return 0;
+        case "--version":
+        case "-v":
+            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            Console.WriteLine($"BmsToUnbeatable {(ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.2.11")}");
+            return 0;
+        case "--out":
+            if (i + 1 >= args.Length)
+            {
+                Console.Error.WriteLine("Missing value for --out.");
+                return 1;
+            }
             outRoot = args[++i];
             break;
-        case "--difficulty" when i + 1 < args.Length:
-            difficulty = args[++i];
+        case "--difficulty":
+            if (i + 1 >= args.Length)
+            {
+                Console.Error.WriteLine("Missing value for --difficulty.");
+                return 1;
+            }
+            difficultyArg = args[++i];
             break;
-        case "--creator" when i + 1 < args.Length:
+        case "--creator":
+            if (i + 1 >= args.Length)
+            {
+                Console.Error.WriteLine("Missing value for --creator.");
+                return 1;
+            }
             creator = args[++i];
             break;
+        default:
+            Console.Error.WriteLine($"Unknown option: {args[i]}");
+            return 1;
     }
 }
 
@@ -53,6 +78,21 @@ if (!File.Exists(audioPath))
 {
     Console.Error.WriteLine($"Audio file not found: {audioPath}");
     return 1;
+}
+
+string difficulty;
+if (difficultyArg.Equals("auto", StringComparison.OrdinalIgnoreCase))
+{
+    difficulty = ChartConversion.ResolveDifficulty(bmsPath, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+}
+else if (ChartConversion.TryNormalizeDifficulty(difficultyArg, out string normalizedDiff))
+{
+    difficulty = normalizedDiff;
+}
+else
+{
+    Console.Error.WriteLine($"  [warn] '{difficultyArg}' is not in BeatmapIndex.selectableDifficulties ({string.Join(", ", ChartConversion.SelectableDifficulties)}); exporting as-is, but it may be hidden in song select.");
+    difficulty = difficultyArg;
 }
 
 outRoot ??= Path.Combine(
@@ -77,17 +117,14 @@ if (notes.Count == 0)
 
 var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
 
-Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures.");
+Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
 
 string songFolder = Path.Combine(outRoot, songFolderName);
 Directory.CreateDirectory(songFolder);
 
 string audioFileName = Path.GetFileName(audioPath);
 string audioDest = Path.Combine(songFolder, audioFileName);
-if (!string.Equals(Path.GetFullPath(audioPath), Path.GetFullPath(audioDest), StringComparison.OrdinalIgnoreCase))
-{
-    File.Copy(audioPath, audioDest, overwrite: true);
-}
+CopyIfChanged(audioPath, audioDest);
 
 UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
 
@@ -96,5 +133,37 @@ Console.WriteLine($"Done -> {songFolder}");
 Console.WriteLine($"  {difficulty}.txt + {audioFileName}");
 Console.WriteLine();
 Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
-Console.WriteLine("(the CustomSongs folder already exists, so that's the only remaining gate).");
+Console.WriteLine("(or install the MelonLoader mod, which enables CustomSongs automatically).");
 return 0;
+
+static void CopyIfChanged(string src, string dest)
+{
+    if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+        return;
+
+    if (File.Exists(dest))
+    {
+        var s = new FileInfo(src);
+        var d = new FileInfo(dest);
+        if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc)
+            return;
+    }
+
+    File.Copy(src, dest, overwrite: true);
+}
+
+static void PrintUsage()
+{
+    Console.WriteLine("BmsToUnbeatable - converts a .bms/.bme/.bml chart into an UNBEATABLE custom-song folder.");
+    Console.WriteLine();
+    Console.WriteLine("Usage:");
+    Console.WriteLine("  BmsToUnbeatable <chart.bms> <audioFile> <songFolderName> [--out <CustomSongsRoot>] [--difficulty Hard|auto] [--creator name]");
+    Console.WriteLine("  BmsToUnbeatable --help | --version");
+    Console.WriteLine();
+    Console.WriteLine("  <chart.bms>       Path to the source BMS/BME/BML file.");
+    Console.WriteLine("  <audioFile>       Path to the full song audio (mp3/ogg/wav) - BMS keysounds are NOT mixed down automatically.");
+    Console.WriteLine("  <songFolderName>  Folder name to create under the CustomSongs root.");
+    Console.WriteLine();
+    Console.WriteLine("  Default --out is %UserProfile%\\AppData\\LocalLow\\D-CELL GAMES\\UNBEATABLE\\CustomSongs");
+    Console.WriteLine("  Valid --difficulty values (BeatmapIndex.selectableDifficulties): Beginner, Easy, Normal, Hard, UNBEATABLE (or Expert), Star, or auto.");
+}

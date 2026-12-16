@@ -488,4 +488,18 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Single(warnings);
         Assert.Contains("unknown note type", warnings[0], StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData("hard", true, "Hard")]
+    [InlineData("EXPERT", true, "UNBEATABLE")]
+    [InlineData("unbeatable", true, "UNBEATABLE")]
+    [InlineData("star", true, "Star")]
+    [InlineData("Insane", false, null)]
+    [InlineData(" ", false, null)]
+    public void TryNormalizeDifficulty_ValidatesAndNormalizesNames(string input, bool expectedOk, string expectedValue)
+    {
+        bool ok = ChartConversion.TryNormalizeDifficulty(input, out string actual);
+        Assert.Equal(expectedOk, ok);
+        Assert.Equal(expectedValue, actual);
+    }
 }
