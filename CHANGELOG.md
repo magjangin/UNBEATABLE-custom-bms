@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.9] - 2026-12-16
+
+### Changed
+- `HwaSongLoader.cs`: Switched `.hwa-cache` writes to atomic `.tmp` + move, guarded `CopyIfChanged` against self-copy paths, and wrapped stale media/audio/chart deletions in `TryDeleteFile` so locked files log a warning instead of aborting song conversion.
+
 ## [0.2.8] - 2026-12-16
 
 ### Changed
