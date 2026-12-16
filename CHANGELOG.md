@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-12-16
+
+### Fixed
+- `BmsToUnbeatable/Program.cs`: Registered `CodePagesEncodingProvider` so Shift-JIS BMS files decode properly in the standalone `.NET 10` CLI; removed `CS8632` nullable annotation warning.
+- `README.md` / `docs/handover/`: Corrected stale documentation claiming the CLI did not share hold/flip conversion logic with the MelonLoader mod.
+
 ## [0.2.0] - 2026-11-30 (Pre-release)
 
 ### Added
