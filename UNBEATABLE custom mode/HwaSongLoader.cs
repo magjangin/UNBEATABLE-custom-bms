@@ -19,7 +19,7 @@ namespace UnbeatableCustomMode;
 public static class HwaSongLoader
 {
     private const string CacheFileName = ".hwa-cache";
-    private const string CacheFormatVersion = "v0.2.8";
+    private const string CacheFormatVersion = "v0.2.9";
 
     private sealed class CacheEntry
     {
@@ -171,8 +171,8 @@ public static class HwaSongLoader
         }
         else if (File.Exists(dest))
         {
-            File.Delete(dest);
-            logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
+            if (TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
+                logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
         }
     }
 
@@ -186,8 +186,8 @@ public static class HwaSongLoader
             string fileName = Path.GetFileName(existing);
             if (string.Equals(fileName, activeAudioFileName, StringComparison.OrdinalIgnoreCase)) continue;
 
-            File.Delete(existing);
-            logger.Msg($"'{songName}': removed stale audio '{fileName}' (replaced by '{activeAudioFileName}').");
+            if (TryDeleteFile(existing, songName, $"stale audio '{fileName}'", logger))
+                logger.Msg($"'{songName}': removed stale audio '{fileName}' (replaced by '{activeAudioFileName}').");
         }
     }
 
@@ -198,6 +198,9 @@ public static class HwaSongLoader
     /// </summary>
     private static void CopyIfChanged(string src, string dest)
     {
+        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+            return;
+
         if (File.Exists(dest))
         {
             var s = new FileInfo(src);
@@ -220,8 +223,22 @@ public static class HwaSongLoader
             string txtName = Path.GetFileName(txtPath);
             if (keep.Contains(txtName)) continue;
 
-            File.Delete(txtPath);
-            logger.Msg($"'{songName}': removed stale '{txtName}' - no BMS in the hwa folder maps to that difficulty any more.");
+            if (TryDeleteFile(txtPath, songName, $"stale '{txtName}'", logger))
+                logger.Msg($"'{songName}': removed stale '{txtName}' - no BMS in the hwa folder maps to that difficulty any more.");
+        }
+    }
+
+    private static bool TryDeleteFile(string path, string songName, string description, MelonLogger.Instance logger)
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.Warning($"'{songName}': could not remove {description} ({ex.Message}) - continuing.");
+            return false;
         }
     }
 
@@ -269,6 +286,7 @@ public static class HwaSongLoader
     private static void SaveCache(string outDir, IEnumerable<CacheEntry> entries)
     {
         string cachePath = Path.Combine(outDir, CacheFileName);
+        string tmpPath = cachePath + ".tmp";
         var lines = new List<string> { "#version=" + CacheFormatVersion };
         foreach (var e in entries.OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
         {
@@ -281,6 +299,20 @@ public static class HwaSongLoader
                 e.BmsLastWriteUtcTicks,
                 e.AudioFileName));
         }
-        File.WriteAllLines(cachePath, lines);
+
+        try
+        {
+            File.WriteAllLines(tmpPath, lines);
+            if (File.Exists(cachePath))
+                File.Delete(cachePath);
+            File.Move(tmpPath, cachePath);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+            }
+        }
     }
 }
