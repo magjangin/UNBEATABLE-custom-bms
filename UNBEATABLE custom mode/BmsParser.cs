@@ -81,6 +81,8 @@ public static class BmsParser
                 chart.Artist = artist;
             else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
                 chart.Genre = genre;
+            else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
+                chart.StageFile = stageFile;
         }
 
         chart.CellWidth = maxWavIdLength;

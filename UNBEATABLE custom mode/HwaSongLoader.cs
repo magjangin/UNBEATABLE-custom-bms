@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using BmsToUnbeatable;
@@ -19,7 +18,7 @@ namespace UnbeatableCustomMode;
 /// </summary>
 public static class HwaSongLoader
 {
-    private const string CacheFormatVersion = "v0.2.14";
+    private const string CacheFormatVersion = "v0.2.15";
 
     private sealed class ConversionStats
     {
@@ -96,13 +95,16 @@ public static class HwaSongLoader
         string[] existingOutFiles = Directory.GetFiles(outDir);
         PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
 
-        SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+        bool hasExplicitCover = File.Exists(Path.Combine(songDir, "cover.png"));
+        if (hasExplicitCover)
+            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
         SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
         SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
 
         var cache = HwaCacheStore.Load(outDir, CacheFormatVersion);
         var nextCache = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
         bool cacheDirty = false;
+        string fallbackStageCover = null;
 
         // difficulty -> the BMS that claimed it, so a second chart landing on the same difficulty
         // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
@@ -138,6 +140,10 @@ public static class HwaSongLoader
                 }
 
                 var chart = BmsParser.Parse(bmsPath);
+                if (!hasExplicitCover && fallbackStageCover == null && !string.IsNullOrWhiteSpace(chart.StageFile))
+                {
+                    fallbackStageCover = TryResolveStageFilePng(songDir, chart.StageFile);
+                }
                 var timing = new BmsTiming(chart);
                 var notes = ChartConversion.BuildNotes(chart, timing, songName, logger.Warning);
                 var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, logger.Warning);
@@ -178,12 +184,40 @@ public static class HwaSongLoader
             return;
         }
 
+        if (!hasExplicitCover)
+        {
+            string coverDest = Path.Combine(outDir, "cover.png");
+            if (fallbackStageCover != null)
+            {
+                CopyIfChanged(fallbackStageCover, coverDest);
+            }
+            else if (!cacheDirty && File.Exists(coverDest))
+            {
+                // Keep existing cover.png if all charts were cached and we didn't re-parse #STAGEFILE.
+            }
+            else if (File.Exists(coverDest))
+            {
+                if (TryDeleteFile(coverDest, songName, "stale 'cover.png'", logger))
+                    logger.Msg($"'{songName}': removed stale 'cover.png' - source file was removed.");
+            }
+        }
+
         if (cacheDirty || nextCache.Count != cache.Count)
         {
             HwaCacheStore.Save(outDir, CacheFormatVersion, nextCache.Values);
         }
 
         PruneStaleCharts(existingOutFiles, songName, claimed.Keys, logger);
+    }
+
+    private static string TryResolveStageFilePng(string songDir, string stageFile)
+    {
+        string trimmed = stageFile.Trim().Trim('"', '\'').Trim();
+        if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!ChartConversion.IsValidSongFolderName(trimmed)) return null;
+
+        string candidate = Path.Combine(songDir, trimmed);
+        return File.Exists(candidate) ? candidate : null;
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
