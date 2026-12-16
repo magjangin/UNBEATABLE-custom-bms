@@ -1,0 +1,8 @@
+* text=auto
+*.cs text diff=csharp
+*.csproj text
+*.slnx text
+*.md text
+*.yml text
+*.dll binary
+*.pdb binary
