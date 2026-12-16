@@ -79,6 +79,11 @@ if (!File.Exists(audioPath))
     Console.Error.WriteLine($"Audio file not found: {audioPath}");
     return 1;
 }
+if (!ChartConversion.IsValidSongFolderName(songFolderName))
+{
+    Console.Error.WriteLine($"Invalid song folder name: '{songFolderName}' (must be a single folder name without path separators or invalid filename characters).");
+    return 1;
+}
 
 string difficulty;
 if (difficultyArg.Equals("auto", StringComparison.OrdinalIgnoreCase))

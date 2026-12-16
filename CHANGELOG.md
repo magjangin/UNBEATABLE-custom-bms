@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.14] - 2026-12-16
+
+### Added
+- `HwaCache.cs`: Extracted `.hwa-cache` serialization/deserialization (`HwaCacheStore`) into a pure-C# unit-testable module decoupled from Unity/MelonLoader.
+- `ChartConversion.cs` / `BmsToUnbeatable/Program.cs`: Added `IsValidSongFolderName` to reject path traversal and invalid filename characters.
+- `UNBEATABLE.Tests`: Added `HwaCacheStore` round-trip/version-invalidation/corruption-recovery tests and `IsValidSongFolderName` tests.
+
 ## [0.2.13] - 2026-12-16
 
 ### Changed
