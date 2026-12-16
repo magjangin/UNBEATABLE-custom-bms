@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.15] - 2026-12-16
+
+### Added
+- `BmsChart.cs` / `BmsParser.cs` / `HwaSongLoader.cs`: Added `#STAGEFILE` parsing and safe `.png` fallback to `cover.png` when an explicit `cover.png` is absent from the song folder; removed unused `System.Globalization` import in `HwaSongLoader.cs`.
+- `UNBEATABLE.Tests`: Added `#STAGEFILE` parsing and non-multiple token length safety test.
+
 ## [0.2.14] - 2026-12-16
 
 ### Added

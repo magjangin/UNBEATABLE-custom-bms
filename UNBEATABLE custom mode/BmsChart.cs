@@ -10,6 +10,7 @@ public sealed class BmsChart
     public string Title = "";
     public string Artist = "";
     public string Genre = "";
+    public string StageFile = "";
     public double InitialBpm = 130.0;
 
     public Dictionary<string, double> BpmDefs = new(StringComparer.OrdinalIgnoreCase);   // #BPMxx -> value
