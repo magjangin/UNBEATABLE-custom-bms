@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.18] - 2026-12-16
+
+### Added
+- `UNBEATABLE.Tests`: Added full-pipeline end-to-end tests covering all 9 note types (`Default`, `Dodge`, `Setpiece`, `Hold`, `Double`, `Spam`, `Freestyle`, `Nothing`, `Brawl`) + channel 18 `Flip`/`Nothing`, plus a 500-measure / 4,000-note / 200-BPM-change / 50-STOP performance stress test.
+
 ## [0.2.17] - 2026-12-16
 
 ### Changed
