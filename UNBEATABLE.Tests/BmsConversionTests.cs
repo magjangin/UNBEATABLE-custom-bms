@@ -531,4 +531,27 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(130.0, chart.InitialBpm, 3);
         Assert.Equal(0, chart.MaxMeasure);
     }
+
+    [Fact]
+    public void Timing_DeduplicatesSameTimestampAndConsecutiveIdenticalBpms()
+    {
+        string bms = """
+            #BPM 120
+            #BPM01 180
+            #BPM02 180
+            #00008:0100
+            #00108:0200
+            #00203:7800
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+
+        // Measure 0 frac 0 overrides initial 120 -> 180 at 0ms; measure 1 repeats 180 (skipped);
+        // measure 2 changes to 0x78 = 120 BPM.
+        Assert.Equal(2, timing.BpmTimeline.Count);
+        Assert.Equal(0.0, timing.BpmTimeline[0].TimeMs, 3);
+        Assert.Equal(180.0, timing.BpmTimeline[0].Bpm, 3);
+        Assert.Equal(120.0, timing.BpmTimeline[1].Bpm, 3);
+    }
 }
