@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.19] - 2026-12-16
+
+### Changed
+- Added `.gitattributes` for consistent line-ending handling across Windows/Linux/CI.
+- Cleaned up unused `System.Runtime.CompilerServices` import in `Properties/AssemblyInfo.cs` and simplified `IList<BeatmapIndex.Category>` import in `Patches.cs`; verified zero-warning clean rebuilds across all 3 projects.
+
 ## [0.2.18] - 2026-12-16
 
 ### Added
