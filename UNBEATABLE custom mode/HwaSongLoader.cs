@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -19,7 +20,15 @@ namespace UnbeatableCustomMode;
 public static class HwaSongLoader
 {
     private const string CacheFileName = ".hwa-cache";
-    private const string CacheFormatVersion = "v0.2.9";
+    private const string CacheFormatVersion = "v0.2.10";
+
+    private sealed class ConversionStats
+    {
+        public int SongFolders;
+        public int ConvertedCharts;
+        public int CachedCharts;
+        public int FailedCharts;
+    }
 
     private sealed class CacheEntry
     {
@@ -32,26 +41,42 @@ public static class HwaSongLoader
 
     public static void ConvertAll(MelonLogger.Instance logger)
     {
-        string hwaRoot = Path.Combine(MelonEnvironment.GameRootDirectory, "hwa");
+        string gameRoot = MelonEnvironment.GameRootDirectory;
+        string persistentData = Application.persistentDataPath;
+        if (string.IsNullOrWhiteSpace(gameRoot) || string.IsNullOrWhiteSpace(persistentData))
+        {
+            logger.Warning("HwaSongLoader: GameRootDirectory or persistentDataPath is unavailable - skipping conversion.");
+            return;
+        }
+
+        var sw = Stopwatch.StartNew();
+        string hwaRoot = Path.Combine(gameRoot, "hwa");
         Directory.CreateDirectory(hwaRoot);
 
-        string customSongsRoot = Path.Combine(Application.persistentDataPath, "CustomSongs");
+        string customSongsRoot = Path.Combine(persistentData, "CustomSongs");
         Directory.CreateDirectory(customSongsRoot);
 
-        foreach (var songDir in Directory.GetDirectories(hwaRoot))
+        string[] songDirs = Directory.GetDirectories(hwaRoot);
+        var stats = new ConversionStats { SongFolders = songDirs.Length };
+
+        foreach (var songDir in songDirs)
         {
             try
             {
-                ConvertOne(songDir, customSongsRoot, logger);
+                ConvertOne(songDir, customSongsRoot, stats, logger);
             }
             catch (Exception ex)
             {
+                stats.FailedCharts++;
                 logger.Error($"Failed to convert '{songDir}': {ex}");
             }
         }
+
+        sw.Stop();
+        logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed) in {sw.ElapsedMilliseconds}ms.");
     }
 
-    private static void ConvertOne(string songDir, string customSongsRoot, MelonLogger.Instance logger)
+    private static void ConvertOne(string songDir, string customSongsRoot, ConversionStats stats, MelonLogger.Instance logger)
     {
         string songName = Path.GetFileName(songDir);
         string[] songFiles = Directory.GetFiles(songDir);
@@ -77,7 +102,9 @@ public static class HwaSongLoader
 
         string audioFileName = Path.GetFileName(audioPath);
         CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
-        PruneStaleAudio(outDir, audioFileName, songName, logger);
+
+        string[] existingOutFiles = Directory.GetFiles(outDir);
+        PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
 
         SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
         SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
@@ -85,6 +112,7 @@ public static class HwaSongLoader
 
         var cache = LoadCache(outDir);
         var nextCache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
+        bool cacheDirty = false;
 
         // difficulty -> the BMS that claimed it, so a second chart landing on the same difficulty
         // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
@@ -115,7 +143,7 @@ public static class HwaSongLoader
                 {
                     claimed[difficulty] = bmsName;
                     nextCache[difficulty] = cached;
-                    logger.Msg($"Skipped unchanged '{songName}' [{difficulty}] from '{bmsName}' (cached).");
+                    stats.CachedCharts++;
                     continue;
                 }
 
@@ -140,6 +168,8 @@ public static class HwaSongLoader
                     BmsLastWriteUtcTicks = bmsInfo.LastWriteTimeUtc.Ticks,
                     AudioFileName = audioFileName
                 };
+                cacheDirty = true;
+                stats.ConvertedCharts++;
 
                 int realTurns = channel18Events.Count(e => e.IsRealTurn);
                 int centerFlourishes = channel18Events.Count - realTurns;
@@ -147,6 +177,7 @@ public static class HwaSongLoader
             }
             catch (Exception ex)
             {
+                stats.FailedCharts++;
                 logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
             }
         }
@@ -157,8 +188,12 @@ public static class HwaSongLoader
             return;
         }
 
-        SaveCache(outDir, nextCache.Values);
-        PruneStaleCharts(outDir, songName, claimed.Keys, logger);
+        if (cacheDirty || nextCache.Count != cache.Count)
+        {
+            SaveCache(outDir, nextCache.Values);
+        }
+
+        PruneStaleCharts(existingOutFiles, songName, claimed.Keys, logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
@@ -176,9 +211,9 @@ public static class HwaSongLoader
         }
     }
 
-    private static void PruneStaleAudio(string outDir, string activeAudioFileName, string songName, MelonLogger.Instance logger)
+    private static void PruneStaleAudio(string[] existingOutFiles, string activeAudioFileName, string songName, MelonLogger.Instance logger)
     {
-        foreach (var existing in Directory.GetFiles(outDir))
+        foreach (var existing in existingOutFiles)
         {
             string ext = Path.GetExtension(existing).ToLowerInvariant();
             if (!ChartConversion.AudioExtensions.Contains(ext)) continue;
@@ -215,15 +250,17 @@ public static class HwaSongLoader
     /// run (under a difficulty that no longer has a BMS) would keep showing up as a phantom
     /// entry. Only runs once at least one chart converted, so a bad run never wipes a good one.
     /// </summary>
-    private static void PruneStaleCharts(string outDir, string songName, IEnumerable<string> liveDifficulties, MelonLogger.Instance logger)
+    private static void PruneStaleCharts(string[] existingOutFiles, string songName, IEnumerable<string> liveDifficulties, MelonLogger.Instance logger)
     {
         var keep = new HashSet<string>(liveDifficulties.Select(d => d + ".txt"), StringComparer.OrdinalIgnoreCase);
-        foreach (var txtPath in Directory.GetFiles(outDir, "*.txt"))
+        foreach (var path in existingOutFiles)
         {
-            string txtName = Path.GetFileName(txtPath);
+            if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+
+            string txtName = Path.GetFileName(path);
             if (keep.Contains(txtName)) continue;
 
-            if (TryDeleteFile(txtPath, songName, $"stale '{txtName}'", logger))
+            if (TryDeleteFile(path, songName, $"stale '{txtName}'", logger))
                 logger.Msg($"'{songName}': removed stale '{txtName}' - no BMS in the hwa folder maps to that difficulty any more.");
         }
     }
