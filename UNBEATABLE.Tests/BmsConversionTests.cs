@@ -391,4 +391,27 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(1500.0, timing.GetTime(1, 0.0), 3);
         Assert.Equal(2000.0, timing.GetTime(1, 0.5), 3);
     }
+
+    [Fact]
+    public void Parser_HeaderDirectivesRequireWhitespaceBoundaryAndSupportTabs()
+    {
+        string bms = """
+            #TITLE	Real Title
+            #TITLE2 Fake Title
+            #ARTIST	Real Artist
+            #ARTIST_URL https://example.com
+            #GENRE	Drum & Bass
+            #GENRE2 Ignored
+            #BPM	175.5
+            #BPM01	200
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+
+        Assert.Equal("Real Title", chart.Title);
+        Assert.Equal("Real Artist", chart.Artist);
+        Assert.Equal("Drum & Bass", chart.Genre);
+        Assert.Equal(175.5, chart.InitialBpm, 3);
+        Assert.Equal(200.0, chart.BpmDefs["01"], 3);
+    }
 }
