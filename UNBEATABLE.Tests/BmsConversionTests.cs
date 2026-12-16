@@ -554,4 +554,49 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(180.0, timing.BpmTimeline[0].Bpm, 3);
         Assert.Equal(120.0, timing.BpmTimeline[1].Bpm, 3);
     }
+
+    [Fact]
+    public void HwaCacheStore_RoundTripsAndInvalidatesOnVersionMismatch()
+    {
+        string dir = Path.Combine(_tempDir, "CacheTest");
+        Directory.CreateDirectory(dir);
+
+        var entries = new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "hwa4.bms", BmsLength = 1234, BmsLastWriteUtcTicks = 999999L, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Easy", BmsName = "hwa2.bms", BmsLength = 567, BmsLastWriteUtcTicks = 888888L, AudioFileName = "music.ogg" },
+        };
+
+        HwaCacheStore.Save(dir, "v0.2.14", entries);
+        Assert.True(File.Exists(Path.Combine(dir, HwaCacheStore.CacheFileName)));
+        Assert.False(File.Exists(Path.Combine(dir, HwaCacheStore.CacheFileName + ".tmp")));
+
+        var loaded = HwaCacheStore.Load(dir, "v0.2.14");
+        Assert.Equal(2, loaded.Count);
+        Assert.Equal("hwa4.bms", loaded["Hard"].BmsName);
+        Assert.Equal(1234, loaded["Hard"].BmsLength);
+        Assert.Equal(999999L, loaded["Hard"].BmsLastWriteUtcTicks);
+
+        // Version mismatch must invalidate all entries.
+        var mismatched = HwaCacheStore.Load(dir, "v0.2.99");
+        Assert.Empty(mismatched);
+
+        // Corrupted line mixed with valid lines should be skipped cleanly.
+        File.AppendAllText(Path.Combine(dir, HwaCacheStore.CacheFileName), "\r\nbad|line|notanumber\r\n");
+        var recovered = HwaCacheStore.Load(dir, "v0.2.14");
+        Assert.Equal(2, recovered.Count);
+    }
+
+    [Theory]
+    [InlineData("MySong", true)]
+    [InlineData("곡 이름 01", true)]
+    [InlineData("..", false)]
+    [InlineData(".", false)]
+    [InlineData("a/b", false)]
+    [InlineData("a\\b", false)]
+    [InlineData(" ", false)]
+    public void IsValidSongFolderName_RejectsTraversalAndInvalidChars(string name, bool expected)
+    {
+        Assert.Equal(expected, ChartConversion.IsValidSongFolderName(name));
+    }
 }

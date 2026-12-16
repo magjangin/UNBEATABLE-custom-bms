@@ -23,6 +23,7 @@
     <Compile Include="..\UNBEATABLE custom mode\BmsTiming.cs" Link="Linked\BmsTiming.cs" />
     <Compile Include="..\UNBEATABLE custom mode\UnbeatableExporter.cs" Link="Linked\UnbeatableExporter.cs" />
     <Compile Include="..\UNBEATABLE custom mode\ChartConversion.cs" Link="Linked\ChartConversion.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\HwaCache.cs" Link="Linked\HwaCache.cs" />
   </ItemGroup>
 
 </Project>
