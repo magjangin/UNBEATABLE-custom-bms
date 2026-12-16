@@ -414,4 +414,25 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(175.5, chart.InitialBpm, 3);
         Assert.Equal(200.0, chart.BpmDefs["01"], 3);
     }
+
+    [Fact]
+    public void BmsChart_MaxMeasureTracksOutOfOrderAndSparseMeasuresAndCapsLcmLayers()
+    {
+        var chart = new BmsChart();
+        Assert.Equal(0, chart.MaxMeasure);
+
+        chart.AddChannelData(120, "11", "0100");
+        chart.AddChannelData(5, "11", "0100");
+        chart.AddChannelData(-1, "11", "0100");
+        Assert.Equal(120, chart.MaxMeasure);
+
+        // Prime-length duplicate layers (97 * 101 * 103 > 65536) must cap cleanly without OOM/overflow
+        chart.AddChannelData(1, "12", new string('0', 97 * 2 - 2) + "01");
+        chart.AddChannelData(1, "12", "02" + new string('0', 101 * 2 - 2));
+        chart.AddChannelData(1, "12", "03" + new string('0', 103 * 2 - 2));
+
+        var merged = chart.GetChannel(1, "12");
+        Assert.True(merged.Count > 0 && merged.Count <= 65536);
+        Assert.Equal("03", merged[0]);
+    }
 }

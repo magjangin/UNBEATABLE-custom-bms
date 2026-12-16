@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace BmsToUnbeatable;
 
@@ -22,6 +21,7 @@ public sealed class BmsChart
 
     // Stores all raw lines when duplicate (measure, channel) lines appear in the same chart.
     private readonly Dictionary<(int Measure, string Channel), List<string>> _channelLayers = new();
+    private int _maxMeasure;
 
     // Cell width in characters for WAV measure-data slot codes (minimum 2).
     // Timing channels use their own widths: "03" is always 2-char hex; "08"/"09" use BpmCellWidth/StopCellWidth.
@@ -29,21 +29,28 @@ public sealed class BmsChart
     public int BpmCellWidth = 2;
     public int StopCellWidth = 2;
 
-    public int MaxMeasure => Measures.Count == 0 ? 0 : Measures.Keys.Max();
+    public int MaxMeasure => Measures.Count == 0 ? 0 : _maxMeasure;
 
     public void AddChannelData(int measure, string channel, string data)
     {
+        if (measure < 0 || string.IsNullOrEmpty(channel)) return;
+
+        if (measure > _maxMeasure)
+            _maxMeasure = measure;
+
         if (!Measures.TryGetValue(measure, out var chans))
         {
-            chans = new Dictionary<string, string>();
+            chans = new Dictionary<string, string>(StringComparer.Ordinal);
             Measures[measure] = chans;
         }
 
         if (channel == "02" || !chans.TryGetValue(channel, out var existing))
         {
-            chans[channel] = data;
+            chans[channel] = data ?? string.Empty;
             return;
         }
+
+        if (string.IsNullOrEmpty(data)) return;
 
         if (!_channelLayers.TryGetValue((measure, channel), out var layers))
         {
