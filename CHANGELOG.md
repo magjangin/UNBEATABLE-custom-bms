@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.16] - 2026-12-16
+
+### Changed
+- `Patches.cs`: Added one-time startup signature diagnostic logging (`Application.version` and bound `ArcadeSongDatabase` members) and an in-place `IList` fallback when `SelectableCategories` has no writable setter in future game builds.
+
 ## [0.2.15] - 2026-12-16
 
 ### Added
