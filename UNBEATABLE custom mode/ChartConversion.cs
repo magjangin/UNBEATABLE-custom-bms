@@ -122,19 +122,32 @@ public static class ChartConversion
         return FallbackDifficulty;
     }
 
-    private static string NormalizeDifficultyName(string token)
+    public static bool TryNormalizeDifficulty(string token, out string normalized)
     {
-        if (token.Equals("Expert", StringComparison.OrdinalIgnoreCase))
-            return "UNBEATABLE";
+        normalized = null;
+        if (string.IsNullOrWhiteSpace(token)) return false;
+
+        string trimmed = token.Trim();
+        if (trimmed.Equals("Expert", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = "UNBEATABLE";
+            return true;
+        }
 
         foreach (var diff in SelectableDifficulties)
         {
-            if (token.Equals(diff, StringComparison.OrdinalIgnoreCase))
-                return diff;
+            if (trimmed.Equals(diff, StringComparison.OrdinalIgnoreCase))
+            {
+                normalized = diff;
+                return true;
+            }
         }
 
-        return FallbackDifficulty;
+        return false;
     }
+
+    private static string NormalizeDifficultyName(string token) =>
+        TryNormalizeDifficulty(token, out var normalized) ? normalized : FallbackDifficulty;
 
     // Channel 18 carries two distinct WAV references:
     //  - "Flip"    -> a REAL flip (player.ChangeSide() actually fires - the character turns for real)
