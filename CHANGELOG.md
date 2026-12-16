@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.4] - 2026-12-16
+
+### Changed
+- `BmsTiming.cs`: Replaced per-measure dictionaries with flat arrays, reused scratch lists during construction, added a fast path for eventless measures, switched `GetTime` lookup from linear scan to O(log N) binary search, and safely guarded out-of-range measure indices.
+- `UNBEATABLE.Tests`: Added multi-breakpoint binary search and out-of-range measure tests.
+
 ## [0.2.3] - 2026-12-16
 
 ### Changed

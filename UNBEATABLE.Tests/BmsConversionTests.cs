@@ -358,4 +358,37 @@ public sealed class BmsConversionTests : IDisposable
         var withSongOnly = new[] { "01_kick.wav", "song.mp3" };
         Assert.Equal("song.mp3", ChartConversion.SelectAudioFile(withSongOnly));
     }
+
+    [Fact]
+    public void Timing_BinarySearchWithManyBreakpointsAndOutOfRangeMeasure_IsExactAndSafe()
+    {
+        // 8 BPM changes in a single measure: 120 -> 240 -> 120 -> 240 ... every 1/8 measure
+        string bms = """
+            #BPM 120
+            #BPM01 240
+            #BPM02 120
+            #00008:0001020102010201
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+
+        // Segment 0 (0/8..1/8 at 120): 250ms
+        // Segment 1 (1/8..2/8 at 240): 125ms -> 375ms
+        // Segment 2 (2/8..3/8 at 120): 250ms -> 625ms
+        // Segment 3 (3/8..4/8 at 240): 125ms -> 750ms
+        // Full measure: 4*250 + 4*125 = 1500ms
+        Assert.Equal(0.0, timing.GetTime(0, 0.0), 3);
+        Assert.Equal(250.0, timing.GetTime(0, 1.0 / 8.0), 3);
+        Assert.Equal(375.0, timing.GetTime(0, 2.0 / 8.0), 3);
+        Assert.Equal(625.0, timing.GetTime(0, 3.0 / 8.0), 3);
+        Assert.Equal(750.0, timing.GetTime(0, 0.5), 3);
+        // Midpoint inside segment 3 (3.5/8): 625 + 62.5 = 687.5ms
+        Assert.Equal(687.5, timing.GetTime(0, 3.5 / 8.0), 3);
+
+        // Out-of-range guards: negative returns 0, beyond MaxMeasure extrapolates at final BPM (240 = 1000ms/measure).
+        Assert.Equal(0.0, timing.GetTime(-1, 0.5), 3);
+        Assert.Equal(1500.0, timing.GetTime(1, 0.0), 3);
+        Assert.Equal(2000.0, timing.GetTime(1, 0.5), 3);
+    }
 }
