@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.11] - 2026-12-16
+
+### Added
+- `BmsToUnbeatable/Program.cs`: Added `--help`/`-h`, `--version`/`-v`, `--difficulty auto` (filename-based inference via `ChartConversion.ResolveDifficulty`), strict unknown-option/missing-value error reporting, difficulty normalization/warning, and unchanged-audio copy skipping.
+- `ChartConversion.cs`: Exposed `TryNormalizeDifficulty` for shared difficulty validation and added unit tests.
+
 ## [0.2.10] - 2026-12-16
 
 ### Changed
