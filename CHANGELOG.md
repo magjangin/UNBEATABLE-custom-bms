@@ -35,6 +35,16 @@ All notable changes to this project will be documented in this file.
 - `ChartConversion.cs` / `Polyfills.cs`: Working-copy line endings normalized to CRLF like the rest of the repo.
 - `UNBEATABLE.Tests`: 6 new cases (cache-name traversal, UTF-8 validator vs. strict decoder incl. 5,000 random inputs, orphan selection, owned-file listing, owned-file deletion and locked-file retry) - 74 tests.
 
+### Fixed (풀코스 4회차)
+- `HwaSongLoader.ConvertOne`: Nothing is written to `CustomSongs/<song>` until at least one chart converts or is cached, and `.hwa-cache` is saved before the audio/cover/BGA copies. A song whose charts never converted used to leave a folder with a copied audio file (often tens of MB) and no `.hwa-cache`, which orphan cleanup could never remove.
+- `HwaCache.GetOwnedFileNames`: Orphan cleanup now decides ownership from the folder's files with the same patterns a normal run already manages there (`*.txt`, `.ogg/.mp3/.wav`, `cover.png`/`video.mp4`/`video.webm`, `*.txt.tmp`, `.hwa-cache.tmp`) instead of the names listed in the cache. A chart kept after a failed re-conversion, or written under an older cache version, is not in the cache and used to survive the cleanup, so the song stayed in song select.
+- `HwaSongLoader.ConvertOne` / `ChartConversion.KeepsPreviousChart`: Stale audio is not pruned while a preserved chart (its BMS failed this run) still exists, because that `.txt` names the older audio and the game takes a custom song's audio from the first `.txt` it reads.
+- `BmsToUnbeatable/Program.cs`: The warning for a `--difficulty` outside the list now says what the game actually does (decompiled `Song.AddBeatmapToCustomSong`): the chart is filed under the first difficulty name its file name contains, or silently skipped when it contains none.
+
+### Changed (풀코스 4회차)
+- `HwaSongLoader.cs`: Folder-level failures (e.g. locked audio) are counted as `folder(s) failed` in the summary line instead of inflating the chart failure count.
+- `UNBEATABLE.Tests`: Owned-file test rewritten for folder-based ownership, 1 new case (`KeepsPreviousChart`) - 75 tests.
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed

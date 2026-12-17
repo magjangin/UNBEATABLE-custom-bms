@@ -27,8 +27,45 @@ public static class HwaCacheStore
     public static Dictionary<string, HwaCacheEntry> Load(string outDir, string expectedVersion)
     {
         var entries = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
-        if (expectedVersion == null) return entries;
-        ReadEntries(outDir, expectedVersion, entries);
+        if (string.IsNullOrWhiteSpace(outDir) || expectedVersion == null) return entries;
+
+        string cachePath = Path.Combine(outDir, CacheFileName);
+        if (!File.Exists(cachePath)) return entries;
+
+        try
+        {
+            string[] lines = File.ReadAllLines(cachePath);
+            if (lines.Length == 0 || !string.Equals(lines[0].Trim(), "#version=" + expectedVersion, StringComparison.Ordinal))
+                return entries;
+
+            for (int i = 1; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.Length == 0) continue;
+
+                string[] parts = line.Split('|');
+                if (parts.Length < 5 || parts.Length > 6) continue;
+                if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
+
+                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len)) continue;
+                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) continue;
+
+                entries[parts[0]] = new HwaCacheEntry
+                {
+                    Difficulty = parts[0],
+                    BmsName = parts[1],
+                    BmsLength = len,
+                    BmsLastWriteUtcTicks = ticks,
+                    AudioFileName = parts[4],
+                    StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
+                };
+            }
+        }
+        catch
+        {
+            entries.Clear();
+        }
+
         return entries;
     }
 
@@ -65,12 +102,12 @@ public static class HwaCacheStore
     }
 
     /// <summary>
-    /// File names the mod itself writes into a converted song folder: every cached difficulty's
-    /// "&lt;difficulty&gt;.txt", the copied audio (only names with an audio extension), the media it
-    /// mirrors, leftover ".tmp" files of its atomic writes, and ".hwa-cache" itself - always last.
-    /// Reads cache files of any format version. Empty when the folder has no ".hwa-cache", i.e. it is
-    /// not a folder this mod created. Only plain file names are returned (no separators or ".."),
-    /// because the cache is a hand-editable text file.
+    /// Files of a converted song folder that this mod manages - exactly the set a normal conversion
+    /// run already overwrites or prunes in that folder: every "*.txt" chart (PruneStaleCharts), every
+    /// .ogg/.mp3/.wav (PruneStaleAudio), the mirrored media, leftover ".tmp" files of its own atomic
+    /// writes, and ".hwa-cache" itself - always last. Listed from the folder, not from the cache, so a
+    /// chart kept after a failed re-conversion (not in the new cache) or written under an older cache
+    /// version is included. Empty when the folder has no ".hwa-cache", i.e. this mod did not create it.
     /// </summary>
     public static List<string> GetOwnedFileNames(string outDir)
     {
@@ -78,27 +115,15 @@ public static class HwaCacheStore
         if (!IsConvertedSongFolder(outDir))
             return names;
 
-        var entries = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
-        ReadEntries(outDir, null, entries);
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Add(string name)
+        foreach (var path in Directory.GetFiles(outDir))
         {
-            if (IsPlainFileName(name) && seen.Add(name))
+            string name = Path.GetFileName(path);
+            if (!string.Equals(name, CacheFileName, StringComparison.OrdinalIgnoreCase) && IsManagedFileName(name))
                 names.Add(name);
         }
 
-        foreach (var entry in entries.Values)
-        {
-            Add(entry.Difficulty + ".txt");
-            Add(entry.Difficulty + ".txt.tmp");
-            if (IsAudioFileName(entry.AudioFileName))
-                Add(entry.AudioFileName);
-        }
-        foreach (var media in MirroredMediaFileNames)
-            Add(media);
-        Add(CacheFileName + ".tmp");
-        Add(CacheFileName);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        names.Add(CacheFileName);
         return names;
     }
 
@@ -153,70 +178,28 @@ public static class HwaCacheStore
         }
     }
 
-    private static bool IsAudioFileName(string name)
+    private static bool IsManagedFileName(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        foreach (var ext in ChartConversion.AudioExtensions)
+        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
+            name.EndsWith(".txt.tmp", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, CacheFileName + ".tmp", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        foreach (var media in MirroredMediaFileNames)
         {
-            if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(name, media, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        string ext = Path.GetExtension(name);
+        foreach (var audioExt in ChartConversion.AudioExtensions)
+        {
+            if (string.Equals(ext, audioExt, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
     }
-
-    // expectedVersion == null accepts any "#version=" header (used to clean up folders of older builds).
-    private static void ReadEntries(string outDir, string expectedVersion, Dictionary<string, HwaCacheEntry> entries)
-    {
-        if (string.IsNullOrWhiteSpace(outDir)) return;
-
-        string cachePath = Path.Combine(outDir, CacheFileName);
-        if (!File.Exists(cachePath)) return;
-
-        try
-        {
-            string[] lines = File.ReadAllLines(cachePath);
-            if (lines.Length == 0) return;
-
-            string header = lines[0].Trim();
-            if (expectedVersion != null
-                ? !string.Equals(header, "#version=" + expectedVersion, StringComparison.Ordinal)
-                : !header.StartsWith("#version=", StringComparison.Ordinal))
-                return;
-
-            for (int i = 1; i < lines.Length; i++)
-            {
-                string line = lines[i].Trim();
-                if (line.Length == 0) continue;
-
-                string[] parts = line.Split('|');
-                if (parts.Length < 5 || parts.Length > 6) continue;
-                if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
-
-                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len)) continue;
-                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) continue;
-
-                entries[parts[0]] = new HwaCacheEntry
-                {
-                    Difficulty = parts[0],
-                    BmsName = parts[1],
-                    BmsLength = len,
-                    BmsLastWriteUtcTicks = ticks,
-                    AudioFileName = parts[4],
-                    StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
-                };
-            }
-        }
-        catch
-        {
-            entries.Clear();
-        }
-    }
-
-    private static bool IsPlainFileName(string name) =>
-        !string.IsNullOrWhiteSpace(name) &&
-        name != "." && name != ".." &&
-        name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
-        name.IndexOf('/') < 0 && name.IndexOf('\\') < 0;
 
     public static void Save(string outDir, string version, IEnumerable<HwaCacheEntry> entries)
     {

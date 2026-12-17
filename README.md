@@ -17,7 +17,7 @@
   - 게임 실행 시 `<GameRoot>/hwa/<곡이름>/` 폴더 내의 BMS 채보와 음원(`music.*`, `bgm.*`, `song.*`, `audio.*` 우선)을 탐색합니다.
   - UNBEATABLE 커스텀 곡 규격(`CustomSongs`)으로 자동 변환해 `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`에 저장·로드합니다.
   - **증분 변환 캐시(`.hwa-cache`):** BMS 파일 크기·수정 시각·음원 파일명이 바뀌지 않은 채보는 재실행 시 다시 파싱/저장하지 않습니다.
-  - **고아 곡 자동 정리:** `hwa/<곡>` 폴더를 지우면 다음 실행 때 `CustomSongs/<곡>`의 변환 사본도 정리되어 곡 선택 화면에서 사라집니다. 모드가 만든 폴더(`.hwa-cache`가 있는 폴더)에서 모드가 쓴 파일만 지우며, 사용자가 넣은 다른 파일이 있으면 폴더는 남깁니다. `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `PruneOrphanedSongs = false`로 끌 수 있습니다.
+  - **고아 곡 자동 정리:** `hwa/<곡>` 폴더를 지우면 다음 실행 때 `CustomSongs/<곡>`의 변환 사본도 정리되어 곡 선택 화면에서 사라집니다. 모드가 만든 폴더(`.hwa-cache`가 있는 폴더)에서 모드가 관리하는 파일(`.txt` 차트, 음원, `cover.png`/`video.*`)만 지우며, 사용자가 넣은 다른 파일이 있으면 폴더는 남깁니다. `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `PruneOrphanedSongs = false`로 끌 수 있습니다.
 - **Harmony 패치 적용 (`-customsongs` 인수 불필요)**
   - `ArcadeSongDatabase.Awake` 진입 시 `_loadCustomSongs`를 활성화해 스팀 실행 옵션에 `-customsongs`를 넣지 않아도 `Custom songs` 카테고리가 한 번의 DB 로드 패스로 활성화됩니다.
 - **수록곡 및 컨텐츠 자동 해금 (`UnlockAll` 설정 지원)**
@@ -103,7 +103,7 @@ BmsToUnbeatable --help | --version
   - `<songFolderName>`: 생성될 게임 내 커스텀 곡 폴더 이름 (경로 구분자/`..` 불가).
 - **선택 인수:**
   - `--out`: 커스텀 곡 루트 디렉토리를 재지정합니다. (기본값: `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`)
-  - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`/`Expert`, `Star`, 또는 파일명 자동 추론 `auto`. 목록 밖 이름은 경고 후 그대로 쓰되, 경로 구분자·파일명 금지 문자가 들어가면 거부합니다.)
+  - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`/`Expert`, `Star`, 또는 파일명 자동 추론 `auto`. 목록 밖 이름은 경고 후 그대로 쓰되, 경로 구분자·파일명 금지 문자가 들어가면 거부합니다. 게임은 `.txt` 파일 이름에 들어 있는 첫 난이도 이름으로 차트를 분류하므로 `MyHard`는 `Hard`로 읽히고, 난이도 이름이 하나도 없으면 조용히 빠집니다.)
   - `--creator`: 커스터마이저 이름을 설정합니다. (지정하지 않을 경우 BMS의 Artist가 적용됨)
 
 ---

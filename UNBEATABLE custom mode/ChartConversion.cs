@@ -19,7 +19,9 @@ public static class ChartConversion
 
     // BeatmapIndex.selectableDifficulties, in index order (read straight out of the game's
     // Resources/BeatmapIndex asset). These are the only difficulties the song-select filter can
-    // cycle to, so a chart exported under any other name is loaded but permanently invisible.
+    // cycle to. The game derives a custom chart's difficulty from its file name alone
+    // (Song.AddBeatmapToCustomSong: first BeatmapIndex.difficulties entry the lower-cased name
+    // contains), so the mod always exports "<one of these>.txt".
     public static readonly string[] SelectableDifficulties =
         { "Beginner", "Easy", "Normal", "Hard", "UNBEATABLE", "Star" };
 
@@ -418,6 +420,23 @@ public static class ChartConversion
                 stale.Add(path);
         }
         return stale;
+    }
+
+    /// <summary>
+    /// True when one of <paramref name="existingOutFiles"/> is the "&lt;difficulty&gt;.txt" of a difficulty
+    /// whose BMS failed this run, i.e. an earlier export is being kept and may still name older audio.
+    /// </summary>
+    public static bool KeepsPreviousChart(IEnumerable<string> existingOutFiles, ICollection<string> preservedDifficulties)
+    {
+        if (preservedDifficulties == null || preservedDifficulties.Count == 0) return false;
+
+        foreach (var path in existingOutFiles)
+        {
+            if (string.IsNullOrEmpty(path) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+            if (preservedDifficulties.Contains(Path.GetFileNameWithoutExtension(path)))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>

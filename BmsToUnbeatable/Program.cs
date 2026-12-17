@@ -93,7 +93,10 @@ else if (ChartConversion.TryNormalizeDifficulty(difficultyArg, out string normal
 }
 else if (ChartConversion.IsValidSongFolderName(difficultyArg))
 {
-    Console.Error.WriteLine($"  [warn] '{difficultyArg}' is not in BeatmapIndex.selectableDifficulties ({string.Join(", ", ChartConversion.SelectableDifficulties)}); exporting as-is, but it may be hidden in song select.");
+    // ArcadeSongDatabase.LoadCustoms -> Song.AddBeatmapToCustomSong files a chart under the first
+    // BeatmapIndex.difficulties name its file name contains (case-insensitive) and swallows the throw
+    // when it contains none, so an unlisted name is either re-labelled or silently dropped.
+    Console.Error.WriteLine($"  [warn] '{difficultyArg}' is not one of {string.Join(", ", ChartConversion.SelectableDifficulties)}; exporting as-is. The game files a custom chart under the first difficulty name its file name contains (e.g. 'MyHard' loads as Hard) and silently skips it when it contains none.");
     difficulty = difficultyArg.Trim();
 }
 else

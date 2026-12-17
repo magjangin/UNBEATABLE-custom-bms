@@ -17,11 +17,14 @@
 - **변환 캐시 `.hwa-cache` (`HwaCache.cs`, `HwaSongLoader.cs`):**
   - `ArcadeSongDatabase.LoadCustoms()`는 폴더 내 모든 `*.txt`를 비트맵으로 파싱한다(`ilspycmd` 실측). 따라서 캐시 파일은 절대 `*.txt` 확장자를 쓰면 안 되며 `.hwa-cache`를 사용한다.
   - BMS 크기/수정 시각/선택 음원 파일명/캐시 버전(`ModMetadata.CacheFormatVersion`) 및 출력 `.txt` 존재가 일치하면 파싱·내보내기를 건너뛰며, 변경이 없는 폴더는 캐시 재쓰기도 생략한다. `.hwa-cache`와 출력 `.txt`는 모두 `.tmp` 원자적 쓰기를 사용한다.
+  - **쓰기 순서 (풀코스 4회차):** `ConvertOne`은 차트가 하나라도 변환(또는 캐시 적중)되기 전에는 `CustomSongs/<곡>`을 만들지도, 음원·미디어를 복사하지도 않는다. 차트가 나오면 폴더 생성 → `.hwa-cache` 저장 → 음원·커버·BGA 복사 순서다. 예전에는 폴더를 먼저 만들고 음원(수십 MB)을 복사했기 때문에, 차트가 한 번도 변환되지 않은 곡은 표식(`.hwa-cache`) 없는 폴더와 음원 사본이 남아 고아 곡 정리로도 지울 수 없었다.
+  - 보존된 난이도의 `.txt`가 남아 있는 실행에서는 `PruneStaleAudio`를 건너뛴다(`ChartConversion.KeepsPreviousChart`). 보존된 `.txt`는 예전 음원 이름을 가리키고, 게임은 곡 음원을 처음 읽은 `.txt`에서 가져오기 때문이다(`CreateCustomSong`, `ilspycmd` 실측). 모든 차트가 새 음원으로 변환되면 다음 실행에서 예전 음원을 정리한다.
   - 한 곡 폴더에서 일부 BMS가 예외로 실패하거나 0노트로 변환되면, 그 난이도의 이전 `.txt`는 "보존(preserved)" 목록에 넣어 오래된 차트 정리(`ChartConversion.SelectStaleChartFiles`)에서 제외한다. 깨진 편집 한 번으로 예전에 되던 차트가 사라지지 않게 하기 위함이며, 캐시 항목은 남기지 않으므로 다음 실행에서 다시 변환을 시도한다.
   - `cover.png`가 없을 때 BMS `#STAGEFILE`의 `.png`를 자동 폴백 복사하며, `outDir`은 곡당 1회만 스캔한다. 풀코스 3회차부터 폴백 후보는 `.hwa-cache`에 저장된 `StageCoverFile` 이름을 `ChartConversion.FindStageCover`로 넘겨 `ResolveStageCoverFileName`으로 **다시 검증**한다. 캐시는 사람이 고칠 수 있는 텍스트 파일이라 `..\x.png` 같은 값이 들어와도 곡 폴더 밖 파일을 복사하지 않게 하기 위함이다.
-- **고아 곡 정리 (`HwaSongLoader.PruneOrphanedSongs`, `HwaCacheStore.SelectOrphanedSongFolders`/`DeleteOwnedFiles`, 풀코스 3회차):**
+- **고아 곡 정리 (`HwaSongLoader.PruneOrphanedSongs`, `HwaCacheStore.SelectOrphanedSongFolders`/`DeleteOwnedFiles`, 풀코스 3·4회차):**
   - `hwa/<곡>`을 지우면 예전에는 `CustomSongs/<곡>`이 곡 선택 화면에 영원히 남았다. 이제 변환이 끝난 뒤 `.hwa-cache`가 있는(= 이 모드가 만든) 폴더 중 살아 있는 `hwa/<곡>` 이름과 맞지 않는 폴더를 정리한다(이름 비교는 대소문자 무시).
-  - 지우는 범위는 모드가 직접 쓰는 사본으로 한정한다: 캐시에 적힌 `<난이도>.txt`·`<난이도>.txt.tmp`, 오디오 확장자(`.ogg/.mp3/.wav`)를 가진 캐시 음원 이름, `cover.png`·`video.mp4`·`video.webm`(게임 `LoadCustoms()`가 읽는 이름, `ilspycmd` 실측), `.hwa-cache.tmp`, `.hwa-cache`. 경로 구분자·`..`이 든 이름은 버린다. 사용자가 넣은 다른 파일은 남기고, 폴더는 비었을 때만 지운다.
+  - 지우는 범위(`HwaCacheStore.GetOwnedFileNames`)는 **일반 변환 실행이 그 폴더에서 이미 덮어쓰거나 정리하는 파일과 같다**: 모든 `*.txt`(`PruneStaleCharts`가 살아 있는 난이도 외 `.txt`를 지움), 모든 `.ogg/.mp3/.wav`(`PruneStaleAudio`가 현재 음원 외를 지움), `cover.png`·`video.mp4`·`video.webm`(게임 `LoadCustoms()`가 읽는 이름, `ilspycmd` 실측), 원자적 쓰기의 잔여 `*.txt.tmp`·`.hwa-cache.tmp`, `.hwa-cache`. 사용자가 넣은 다른 파일(`.md`, `.jpg` 등)은 남기고, 폴더는 비었을 때만 지운다.
+  - 3회차에는 캐시에 적힌 이름만 지웠으나 4회차에 폴더 목록 기준으로 바꿨다. 이번 실행에 BMS가 실패해 "보존"된 난이도의 `.txt`나 이전 캐시 버전에서 쓴 `.txt`는 새 캐시에 없어서, 원본을 지워도 `.txt`가 남아 곡 선택 화면에 계속 보였기 때문이다.
   - `.hwa-cache`는 맨 마지막에, 다른 소유 파일이 모두 지워졌을 때만 지운다. 잠긴 파일 때문에 일부만 지워진 폴더도 다음 실행에서 다시 "모드가 만든 폴더"로 인식해 재시도하게 하기 위함이다.
   - 실행 전에 `hwa/` 폴더 자체가 없었으면 정리를 건너뛴다. `persistentDataPath`(`LocalLow\D-CELL GAMES\UNBEATABLE`)는 설치 위치와 무관하게 공유되므로, 새로 깐 두 번째 설치본(예: 다운그레이드 사본)이 첫 실행에서 모든 변환 곡을 지우는 일을 막는다. `hwa/`가 서로 다른 곡 목록을 가진 설치본 두 개를 번갈아 쓰면 서로의 곡을 정리하지만, 지워지는 것은 전부 `hwa/<곡>`에서 다시 만들 수 있는 사본이라 다음 실행에서 재변환된다. 끄려면 `MelonPreferences` `PruneOrphanedSongs = false`.
 - **고속 파서·타이밍·익스포터 (`BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `UnbeatableExporter.cs`):**
@@ -44,5 +47,6 @@
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (74개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (75개 테스트)
+- **게임이 커스텀 차트를 읽는 규칙 (`ilspycmd` 실측, 풀코스 4회차):** `ArcadeSongDatabase.LoadCustoms()`는 `CustomSongs`의 하위 폴더마다 `cover.png`·`video.mp4`·`video.webm`(둘 다 있으면 `webm`)과 `*.txt`를 읽고, 첫 `.txt`로 `BeatmapIndex.Song.CreateCustomSong`(곡 이름 `CUSTOM_<폴더명>`, 음원은 첫 `.txt`의 `AudioFilename`)을 만든 뒤 `.txt`마다 `AddBeatmapToCustomSong(beatmap, filePath, fileName)`을 부른다. 이 메서드는 **파일 이름**(소문자)에 들어 있는 `BeatmapIndex.difficulties` 첫 항목을 난이도로 쓰며, 없으면 `"Invalid difficulty"`, 같은 난이도가 이미 있으면 `"Duplicate difficulty"`를 던지고 `LoadCustoms()`가 삼킨다. `.txt` 안의 `Version:`은 난이도에 쓰이지 않는다. 그래서 모드는 항상 `<SelectableDifficulties 중 하나>.txt`로 내보내고, CLI는 목록 밖 `--difficulty`에 "다른 난이도로 붙거나 조용히 빠진다"고 경고한다.
 - **MelonPreferences (`Main.cs`, 카테고리 `UNBEATABLE_Custom_Mode`):** `UnlockAll`(기본 `true`), `PruneOrphanedSongs`(기본 `true`, 풀코스 3회차)
