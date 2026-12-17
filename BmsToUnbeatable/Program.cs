@@ -97,9 +97,12 @@ else
     difficulty = difficultyArg;
 }
 
-outRoot ??= Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-    "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
+if (string.IsNullOrWhiteSpace(outRoot))
+{
+    outRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
+}
 
 Console.WriteLine($"Parsing {bmsPath} ...");
 var chart = BmsParser.Parse(bmsPath);

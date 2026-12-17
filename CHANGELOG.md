@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.22] - 2026-12-17
+
+### Fixed
+- `HwaSongLoader.cs` / `HwaCache.cs`: Stored validated `#STAGEFILE` cover filename (`StageCoverFile`, backward-compatible 6th field in `.hwa-cache`) so deleting `cover.png` or a `#STAGEFILE` `.png` without editing BMS files prunes stale `cover.png` in `CustomSongs` on cache-hit runs without re-parsing BMS files.
+- `BmsToUnbeatable/Program.cs`: Treated whitespace `--out` values as unset so they fall back to the default `CustomSongs` directory instead of writing to the current working directory.
+
+### Changed
+- `BmsParser.cs` / `BmsTiming.cs` / `ChartConversion.cs`: Removed redundant `.ToUpperInvariant()` string allocations on `OrdinalIgnoreCase` dictionaries (`WavDefs`, `BpmDefs`, `StopDefs`), hoisted `PathSeparators` array in `SafeGetFileNameWithoutExtension`, and extracted `ChartConversion.ResolveStageCoverFileName`.
+- `UNBEATABLE.Tests`: Added 7 test cases covering `StageCoverFile` cache round-trip, legacy 5-field cache compatibility, and `ResolveStageCoverFileName` path-traversal rejection (63 tests total).
+
+### Verification
+- 63 unit tests pass; mod, CLI and test projects rebuild in Release with 0 warnings. Not run in game.
+
 ## [0.2.21] - 2026-12-17
 
 ### Fixed

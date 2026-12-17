@@ -29,6 +29,8 @@ public static class ChartConversion
         @"(?<![A-Za-z0-9])(Beginner|Easy|Normal|Hard|UNBEATABLE|Expert|Star)(?![A-Za-z0-9])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly char[] PathSeparators = { '/', '\\' };
+
     // channel -> (Side: 0=Right, 1=Left; Height: 0=Top, 1=Low, 2=Mid)
     private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new()
     {
@@ -339,7 +341,7 @@ public static class ChartConversion
         if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
 
         string s = rawPath.Trim().Trim('"', '\'').Trim();
-        int slash = s.LastIndexOfAny(new[] { '/', '\\' });
+        int slash = s.LastIndexOfAny(PathSeparators);
         if (slash >= 0)
             s = s.Substring(slash + 1);
 
@@ -356,6 +358,20 @@ public static class ChartConversion
         if (name == "." || name == "..") return false;
         if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
         return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+    }
+
+    /// <summary>
+    /// Validates and normalizes a BMS #STAGEFILE value as a safe local .png filename,
+    /// returning null when empty, non-.png, or containing path traversal characters.
+    /// </summary>
+    public static string ResolveStageCoverFileName(string stageFile)
+    {
+        if (string.IsNullOrWhiteSpace(stageFile)) return null;
+
+        string trimmed = stageFile.Trim().Trim('"', '\'').Trim();
+        if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!IsValidSongFolderName(trimmed)) return null;
+        return trimmed;
     }
 
     /// <summary>
@@ -380,11 +396,10 @@ public static class ChartConversion
                 continue;
             }
 
-            string trimmed = (stageFile ?? string.Empty).Trim().Trim('"', '\'').Trim();
-            if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
-            if (!IsValidSongFolderName(trimmed)) continue;
+            string fileName = ResolveStageCoverFileName(stageFile);
+            if (fileName == null) continue;
 
-            string candidate = Path.Combine(songDir, trimmed);
+            string candidate = Path.Combine(songDir, fileName);
             if (File.Exists(candidate)) return candidate;
         }
 

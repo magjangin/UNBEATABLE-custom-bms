@@ -64,7 +64,7 @@ public sealed class BmsTiming
                 {
                     string id = bpmRef[i];
                     if (BmsChart.IsEmptyToken(id)) continue;
-                    if (chart.BpmDefs.TryGetValue(id.ToUpperInvariant(), out var bpm) && IsFinitePositive(bpm))
+                    if (chart.BpmDefs.TryGetValue(id, out var bpm) && IsFinitePositive(bpm))
                         events.Add(((double)i / bpmRef.Count, EventKind.Bpm, order++, bpm));
                 }
             }
@@ -76,7 +76,7 @@ public sealed class BmsTiming
                 {
                     string id = stopRef[i];
                     if (BmsChart.IsEmptyToken(id)) continue;
-                    if (chart.StopDefs.TryGetValue(id.ToUpperInvariant(), out var stopUnits) && IsFinitePositive(stopUnits))
+                    if (chart.StopDefs.TryGetValue(id, out var stopUnits) && IsFinitePositive(stopUnits))
                         events.Add(((double)i / stopRef.Count, EventKind.Stop, order++, stopUnits));
                 }
             }

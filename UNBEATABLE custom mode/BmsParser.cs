@@ -47,7 +47,7 @@ public static class BmsParser
             if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
             {
                 maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
-                chart.WavDefs[wavId.ToUpperInvariant()] = wavValue;
+                chart.WavDefs[wavId] = wavValue;
                 continue;
             }
 
@@ -62,7 +62,7 @@ public static class BmsParser
                 {
                     maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
                     if (TryParsePositive(bpmValue, out var extVal))
-                        chart.BpmDefs[bpmId.ToUpperInvariant()] = extVal;
+                        chart.BpmDefs[bpmId] = extVal;
                 }
                 continue;
             }
@@ -71,7 +71,7 @@ public static class BmsParser
             {
                 maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
                 if (TryParsePositive(stopValue, out var stopVal))
-                    chart.StopDefs[stopId.ToUpperInvariant()] = stopVal;
+                    chart.StopDefs[stopId] = stopVal;
                 continue;
             }
 
