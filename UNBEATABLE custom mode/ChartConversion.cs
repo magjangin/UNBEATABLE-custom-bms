@@ -379,28 +379,15 @@ public static class ChartConversion
     }
 
     /// <summary>
-    /// Returns the first existing .png named by a chart's #STAGEFILE, in the order the charts are given,
-    /// or null when none of them names one. An unreadable chart is skipped.
+    /// Returns the full path of the first existing .png among the given #STAGEFILE names (in chart
+    /// order), or null. Each name is re-validated with <see cref="ResolveStageCoverFileName"/> because it
+    /// may come straight from a hand-editable ".hwa-cache", so "..\x.png" can never escape the folder.
     /// </summary>
-    public static string FindStageCover(string songDir, IEnumerable<string> bmsPaths)
+    public static string FindStageCover(string songDir, IEnumerable<string> stageCoverFileNames)
     {
-        foreach (var bmsPath in bmsPaths)
+        foreach (var name in stageCoverFileNames)
         {
-            string stageFile;
-            try
-            {
-                stageFile = BmsParser.Parse(bmsPath).StageFile;
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            string fileName = ResolveStageCoverFileName(stageFile);
+            string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
 
             string candidate = Path.Combine(songDir, fileName);

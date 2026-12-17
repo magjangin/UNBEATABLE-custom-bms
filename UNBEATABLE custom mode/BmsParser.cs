@@ -7,8 +7,11 @@ namespace BmsToUnbeatable;
 
 public static class BmsParser
 {
-    private static readonly UTF8Encoding StrictUtf8 =
-        new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    // Resolved on first use, not in the type initializer, so a host that registers
+    // CodePagesEncodingProvider (CLI, tests) has done so by then. Cached either way: the game's Mono
+    // ships no I18N.CJK.dll, so the lookup most likely throws there, and paying that exception again
+    // for every Shift-JIS chart buys nothing. Value is null when the runtime has no Shift-JIS.
+    private static readonly Lazy<Encoding> ShiftJis = new(ResolveShiftJis);
 
     // Interned "00".."99" channel keys: measure lines are 90%+ of a BMS file, so this removes one
     // string allocation per line and lets the per-measure channel dictionaries share key instances.
@@ -132,24 +135,74 @@ public static class BmsParser
             return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
         }
 
+        // Validate first instead of letting a throwing UTF8Encoding reject the bytes: every Shift-JIS
+        // chart used to cost a DecoderFallbackException (expensive on Mono) before the real decode.
+        if (IsValidUtf8(bytes))
+            return Encoding.UTF8.GetString(bytes);
+
+        Encoding shiftJis = ShiftJis.Value;
+        return shiftJis != null ? shiftJis.GetString(bytes) : Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>
+    /// True when <paramref name="bytes"/> is well-formed UTF-8 per Unicode Table 3-7 (no overlong forms,
+    /// no UTF-16 surrogates, nothing above U+10FFFF) - exactly what a throwing UTF8Encoding accepts.
+    /// </summary>
+    public static bool IsValidUtf8(byte[] bytes)
+    {
+        if (bytes == null) return true;
+
+        int n = bytes.Length;
+        int i = 0;
+        while (i < n)
+        {
+            byte b = bytes[i];
+            if (b < 0x80)
+            {
+                i++;
+                continue;
+            }
+
+            int trail;
+            byte firstMin = 0x80, firstMax = 0xBF; // allowed range of the first continuation byte
+            if (b >= 0xC2 && b <= 0xDF) trail = 1;
+            else if (b == 0xE0) { trail = 2; firstMin = 0xA0; }
+            else if (b == 0xED) { trail = 2; firstMax = 0x9F; }
+            else if (b >= 0xE1 && b <= 0xEF) trail = 2;
+            else if (b == 0xF0) { trail = 3; firstMin = 0x90; }
+            else if (b == 0xF4) { trail = 3; firstMax = 0x8F; }
+            else if (b >= 0xF1 && b <= 0xF3) trail = 3;
+            else return false; // 0x80-0xC1 (stray continuation / overlong lead) or 0xF5-0xFF
+
+            if (i + trail >= n) return false;
+
+            byte first = bytes[i + 1];
+            if (first < firstMin || first > firstMax) return false;
+            for (int k = 2; k <= trail; k++)
+            {
+                byte c = bytes[i + k];
+                if (c < 0x80 || c > 0xBF) return false;
+            }
+
+            i += trail + 1;
+        }
+
+        return true;
+    }
+
+    private static Encoding ResolveShiftJis()
+    {
         try
         {
-            return StrictUtf8.GetString(bytes);
+            return Encoding.GetEncoding("shift_jis");
         }
-        catch (DecoderFallbackException)
+        catch (ArgumentException)
         {
-            try
-            {
-                return Encoding.GetEncoding("shift_jis").GetString(bytes);
-            }
-            catch (ArgumentException)
-            {
-                return Encoding.UTF8.GetString(bytes);
-            }
-            catch (NotSupportedException)
-            {
-                return Encoding.UTF8.GetString(bytes);
-            }
+            return null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
         }
     }
 
