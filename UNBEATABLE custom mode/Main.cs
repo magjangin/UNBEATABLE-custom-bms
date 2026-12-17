@@ -10,7 +10,8 @@ namespace UnbeatableCustomMode;
 
 public class UnbeatableModEntry : MelonMod
 {
-    private const string ProgressionTypeName = "Arcade.Progression.MainProgressionContainer, Assembly-CSharp";
+    private const string ProgressionSimpleName = "MainProgressionContainer";
+    private const string ProgressionTypeName = "Arcade.Progression." + ProgressionSimpleName + ", Assembly-CSharp";
     private static readonly string[] UnlockAllMemberCandidates = { "unlockAll", "UnlockAll", "_unlockAll" };
 
     internal static MelonLogger.Instance Log { get; private set; }
@@ -44,7 +45,7 @@ public class UnbeatableModEntry : MelonMod
     {
         try
         {
-            Type progressionType = Type.GetType(ProgressionTypeName, throwOnError: false);
+            Type progressionType = ResolveProgressionType();
             if (progressionType == null)
             {
                 logger.Warning("MainProgressionContainer type not found; skipping UnlockAll (game update may have moved it).");
@@ -75,5 +76,38 @@ public class UnbeatableModEntry : MelonMod
         {
             logger.Warning($"Failed to set MainProgressionContainer.unlockAll: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Assembly-qualified lookup first; if a game update moves the class to another namespace, fall back
+    /// to the first type named MainProgressionContainer in Assembly-CSharp.
+    /// </summary>
+    private static Type ResolveProgressionType()
+    {
+        Type type = Type.GetType(ProgressionTypeName, throwOnError: false);
+        if (type != null) return type;
+
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (!string.Equals(assembly.GetName().Name, "Assembly-CSharp", StringComparison.Ordinal)) continue;
+
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = ex.Types;
+            }
+
+            foreach (Type candidate in types)
+            {
+                if (candidate != null && string.Equals(candidate.Name, ProgressionSimpleName, StringComparison.Ordinal))
+                    return candidate;
+            }
+        }
+
+        return null;
     }
 }

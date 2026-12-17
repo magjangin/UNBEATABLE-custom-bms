@@ -821,4 +821,22 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Same(key1, key2);
         Assert.Equal("16", chart.Measures[3].Keys.Single());
     }
+
+    [Fact]
+    public void CopyIfChanged_SkipsIdenticalSizeAndTimeAndRecopiesWhenSourceChanges()
+    {
+        string src = Path.Combine(_tempDir, "music.ogg");
+        string dest = Path.Combine(_tempDir, "out_music.ogg");
+        File.WriteAllText(src, "first");
+
+        Assert.True(ChartConversion.CopyIfChanged(src, dest));
+        Assert.False(ChartConversion.CopyIfChanged(src, dest));
+        Assert.False(ChartConversion.CopyIfChanged(src, src));
+
+        File.WriteAllText(src, "second-version");
+        File.SetLastWriteTimeUtc(src, DateTime.UtcNow.AddMinutes(1));
+
+        Assert.True(ChartConversion.CopyIfChanged(src, dest));
+        Assert.Equal("second-version", File.ReadAllText(dest));
+    }
 }

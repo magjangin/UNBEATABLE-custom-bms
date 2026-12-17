@@ -25,9 +25,11 @@ public static class ChartConversion
 
     public const string FallbackDifficulty = "Normal";
 
+    // Not RegexOptions.Compiled: it only ever sees a few dozen short file names per launch, and on
+    // the game's Mono runtime emitting/JIT-ing the compiled matcher costs more startup time than it saves.
     private static readonly Regex DifficultyWordRegex = new(
         @"(?<![A-Za-z0-9])(Beginner|Easy|Normal|Hard|UNBEATABLE|Expert|Star)(?![A-Za-z0-9])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly char[] PathSeparators = { '/', '\\' };
 
@@ -429,6 +431,29 @@ public static class ChartConversion
                 stale.Add(path);
         }
         return stale;
+    }
+
+    /// <summary>
+    /// Copies <paramref name="src"/> over <paramref name="dest"/> unless the destination already has the
+    /// same size and last-write time (File.Copy preserves the source's last-write time, which is what
+    /// makes the check valid). Audio/BGA files can be tens of MB and the mod converts on every launch.
+    /// Returns true when a copy actually happened.
+    /// </summary>
+    public static bool CopyIfChanged(string src, string dest)
+    {
+        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (File.Exists(dest))
+        {
+            var s = new FileInfo(src);
+            var d = new FileInfo(dest);
+            if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc)
+                return false;
+        }
+
+        File.Copy(src, dest, overwrite: true);
+        return true;
     }
 
     public static string StripHoldEndSuffix(string name)

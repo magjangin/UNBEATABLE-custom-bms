@@ -12,6 +12,7 @@
   - `v0.2.2`~`v0.2.16`에서는 `[HarmonyPrepare]`/`[HarmonyTargetMethod]`와 리플렉션 후보명 폴백(`_loadCustomSongs`, `loadCustomSongs`, `m_loadCustomSongs`), `IList` 폴백, 세션당 1회 시그니처 진단 로그를 추가해 향후 게임 업데이트 시에도 크래시 없이 안전하게 동작하도록 강화했다.
 - **`MainProgressionContainer.unlockAll` + `MelonPreferences` (`Main.cs`):**
   - `MelonPreferences` 카테고리 `UNBEATABLE_Custom_Mode`의 `UnlockAll`(기본값 `true`)이 켜져 있을 때만 `Type.GetType` + 리플렉션 후보명(`unlockAll`/`UnlockAll`/`_unlockAll`)으로 설정해 게임 업데이트로 인한 JIT `TypeLoadException`/`MissingFieldException`을 원천 차단한다.
+  - 풀코스 2회차부터 정규 이름(`Arcade.Progression.MainProgressionContainer, Assembly-CSharp`) 조회가 실패하면 `Assembly-CSharp`의 타입을 단순 이름 `MainProgressionContainer`로 훑는 폴백을 쓴다. 네임스페이스만 옮겨진 업데이트에서 `UnlockAll`이 조용히 꺼지지 않게 하기 위함이다. (`2026-12-17` `ilspycmd` 실측: `public static bool unlockAll` 필드 + 읽기 전용 `UnlockAll` 프로퍼티. 후보 순회는 필드를 먼저 본다.)
   - 디스크에 `.dlc`가 없는 외부 DLC까지 소환할 수는 없고, 로드된 기본/디럭스 곡·팔레트·리듬 씬만 해금된다.
 - **변환 캐시 `.hwa-cache` (`HwaCache.cs`, `HwaSongLoader.cs`):**
   - `ArcadeSongDatabase.LoadCustoms()`는 폴더 내 모든 `*.txt`를 비트맵으로 파싱한다(`ilspycmd` 실측). 따라서 캐시 파일은 절대 `*.txt` 확장자를 쓰면 안 되며 `.hwa-cache`를 사용한다.
@@ -37,4 +38,4 @@
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (67개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (68개 테스트)
