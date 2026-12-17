@@ -802,30 +802,30 @@ public sealed class BmsConversionTests : IDisposable
     }
 
     [Fact]
-    public void GetOwnedFileNames_ListsOnlyPlainModWrittenNamesWithCacheLast()
+    public void GetOwnedFileNames_ListsFilesANormalRunManagesWithCacheLast()
     {
         string dir = Path.Combine(_tempDir, "Owned");
         Directory.CreateDirectory(dir);
+        string[] managed =
+        {
+            "Hard.txt", "Easy.txt", "Normal.txt.tmp", "music.ogg", "old bgm.MP3", "cover.png", "video.webm",
+            HwaCacheStore.CacheFileName + ".tmp",
+        };
+        string[] userFiles = { "my notes.md", "art.jpg", "music.ogg.bak" };
+        foreach (var name in managed.Concat(userFiles))
+            File.WriteAllText(Path.Combine(dir, name), "x");
+
+        // No ".hwa-cache" yet: not a folder this mod created, nothing is owned.
         Assert.Empty(HwaCacheStore.GetOwnedFileNames(dir));
 
-        // Older format version and hand-edited lines: traversal / non-audio names must not be listed.
-        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[]
-        {
-            "#version=v0.1.0",
-            "Hard|a.bms|1|1|music.ogg|",
-            "Easy|b.bms|1|1|..\\..\\save.dat|",
-            "..\\x|c.bms|1|1|notes.doc|",
-        });
-
+        // Any cache version marks the folder; ownership comes from the files, so a chart kept after a
+        // failed re-conversion ("Easy.txt", absent from the cache) is still included.
+        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[] { "#version=v0.1.0", "Hard|a.bms|1|1|music.ogg|" });
         var owned = HwaCacheStore.GetOwnedFileNames(dir);
 
-        Assert.Contains("Hard.txt", owned);
-        Assert.Contains("Easy.txt", owned);
-        Assert.Contains("music.ogg", owned);
-        Assert.Contains("cover.png", owned);
-        Assert.DoesNotContain(owned, n => n.Contains("..") || n.Contains('\\') || n.Contains('/'));
-        Assert.DoesNotContain("notes.doc", owned);
+        Assert.Equal(managed.OrderBy(n => n, StringComparer.OrdinalIgnoreCase), owned.Take(owned.Count - 1));
         Assert.Equal(HwaCacheStore.CacheFileName, owned[owned.Count - 1]);
+        Assert.Empty(owned.Intersect(userFiles));
     }
 
     [Fact]
@@ -958,6 +958,19 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal("11", key1);
         Assert.Same(key1, key2);
         Assert.Equal("16", chart.Measures[3].Keys.Single());
+    }
+
+    [Fact]
+    public void KeepsPreviousChart_OnlyWhenAPreservedDifficultyStillHasItsTxt()
+    {
+        string dir = Path.Combine(_tempDir, "Song");
+        var existing = new[] { Path.Combine(dir, "Easy.txt"), Path.Combine(dir, "Hard.ogg"), Path.Combine(dir, "music.ogg") };
+        var preserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "easy" };
+
+        Assert.True(ChartConversion.KeepsPreviousChart(existing, preserved));
+        Assert.False(ChartConversion.KeepsPreviousChart(existing, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Hard" }));
+        Assert.False(ChartConversion.KeepsPreviousChart(existing, new HashSet<string>()));
+        Assert.False(ChartConversion.KeepsPreviousChart(Array.Empty<string>(), preserved));
     }
 
     [Fact]
