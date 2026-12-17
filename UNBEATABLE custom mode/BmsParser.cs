@@ -10,6 +10,18 @@ public static class BmsParser
     private static readonly UTF8Encoding StrictUtf8 =
         new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    // Interned "00".."99" channel keys: measure lines are 90%+ of a BMS file, so this removes one
+    // string allocation per line and lets the per-measure channel dictionaries share key instances.
+    private static readonly string[] NumericChannels = CreateNumericChannels();
+
+    private static string[] CreateNumericChannels()
+    {
+        var channels = new string[100];
+        for (int i = 0; i < channels.Length; i++)
+            channels[i] = i.ToString("D2", CultureInfo.InvariantCulture);
+        return channels;
+    }
+
     public static BmsChart Parse(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);
@@ -38,7 +50,7 @@ public static class BmsParser
                 IsAsciiDigit(line[4]) && IsAsciiDigit(line[5]))
             {
                 int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
-                string channel = line.Substring(4, 2);
+                string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
                 string data = line.Substring(7).Trim();
                 chart.AddChannelData(measure, channel, data);
                 continue;
