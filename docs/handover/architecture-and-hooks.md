@@ -10,6 +10,9 @@
   - `v0.1.0`에서는 `Postfix`로 `_loadCustomSongs = true`를 넣고 `LoadDatabase()`와 `RefreshSongList(true)`를 두 번째로 다시 호출했으나, `v0.2.0`부터는 `Prefix`에서 싱글턴/파괴 여부(`Instance != null && Instance != __instance`, `gameObject == null`)를 확인하고 `CustomSongs` 폴더를 보장한 뒤 `_loadCustomSongs = true`를 설정하여 **단 1회 로드**로 처리한다.
   - 풀코스 1회차(`2026-12-17`)부터 `Prefix`/`Postfix`는 `ArcadeSongDatabase.Instance`·`SelectableCategories`도 캐시된 `PropertyInfo` 리플렉션으로 읽고, 카테고리 목록은 비제네릭 `IList`로 다룬다. 패치 메서드 본문에 컴파일된 멤버 참조가 남아 있으면 게임 업데이트로 멤버 이름이 바뀌었을 때 JIT 단계 `MissingMethodException`이 `try` 밖, 즉 원본 `Awake()` 안으로 터지기 때문이다.
   - `v0.2.2`~`v0.2.16`에서는 `[HarmonyPrepare]`/`[HarmonyTargetMethod]`와 리플렉션 후보명 폴백(`_loadCustomSongs`, `loadCustomSongs`, `m_loadCustomSongs`), `IList` 폴백, 세션당 1회 시그니처 진단 로그를 추가해 향후 게임 업데이트 시에도 크래시 없이 안전하게 동작하도록 강화했다.
+- **변환은 `OnInitializeMelon`에서 동기로 수행 (`Main.cs` → `HwaSongLoader.ConvertAll`):** `ArcadeSongDatabase.Awake()`의 `LoadDatabase()`가 `CustomSongs`를 읽기 전에 끝나야 하므로 백그라운드 스레드로 옮기지 않는다. 캐시 적중 시에는 곡당 파일 상태 확인 몇 번이라 시작 지연이 거의 없고, 첫 실행·버전 업 직후(캐시 버전이 `v<모드 버전>`이라 전부 재변환)에만 변환 시간이 든다.
+- **로거는 `OnEarlyInitializeMelon`에서 설정 (풀코스 5회차):** MelonLoader `0.7.3` `Core.Start`는 `MelonHarmonyInit`(→ `HarmonyInit` → `Prepare()`)을 `OnApplicationStart`(→ `OnInitializeMelon`)보다 먼저 부른다(디컴파일 실측). `UnbeatableModEntry.Log`를 `OnInitializeMelon`에서만 넣으면 `Prepare()` 시점에 null이라 패치 진단 로그가 전부 사라진다. `MelonBase.Register`가 `LoggerInstance`를 만든 직후 `OnEarlyInitializeMelon`을 부르므로 거기서 넣는다.
+- **MelonLoader 패치 실패 격리 (`MelonLoader 0.7.3` `MelonBase.HarmonyInit` 디컴파일 실측):** 모드 어셈블리의 타입마다 `try/catch`로 패치하므로, 패치 클래스가 실패해도 오류 로그만 남고 `OnInitializeMelon`(BMS 변환)은 그대로 실행된다.
 - **`MainProgressionContainer.unlockAll` + `MelonPreferences` (`Main.cs`):**
   - `MelonPreferences` 카테고리 `UNBEATABLE_Custom_Mode`의 `UnlockAll`(기본값 `true`)이 켜져 있을 때만 `Type.GetType` + 리플렉션 후보명(`unlockAll`/`UnlockAll`/`_unlockAll`)으로 설정해 게임 업데이트로 인한 JIT `TypeLoadException`/`MissingFieldException`을 원천 차단한다.
   - 풀코스 2회차부터 정규 이름(`Arcade.Progression.MainProgressionContainer, Assembly-CSharp`) 조회가 실패하면 `Assembly-CSharp`의 타입을 단순 이름 `MainProgressionContainer`로 훑는 폴백을 쓴다. 네임스페이스만 옮겨진 업데이트에서 `UnlockAll`이 조용히 꺼지지 않게 하기 위함이다. (`2026-12-17` `ilspycmd` 실측: `public static bool unlockAll` 필드 + 읽기 전용 `UnlockAll` 프로퍼티. 후보 순회는 필드를 먼저 본다.)
@@ -40,9 +43,9 @@
 
 - **Melon 특성 (`Main.cs`):**
   - `[assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]`
-  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.3.0`)
+  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.4.0`)
 - **Harmony 대상 (`Patches.cs`):**
-  - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`[HarmonyPrepare]` + `[HarmonyTargetMethod]` + `Prefix` + 방어적 `Postfix`)
+  - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`[HarmonyPrepare]` + `[HarmonyTargetMethod]` + `Prefix` + 방어적 `Postfix`). 풀코스 5회차부터 타입은 `UnbeatableModEntry.ResolveGameType`으로 런타임에 찾고(네임스페이스 이동 시 단순 이름 폴백), `Awake`는 매개변수 없는 오버로드만 찾으며(`Type.EmptyTypes`, 오버로드가 생겨도 정적 초기화에서 `AmbiguousMatchException`이 나지 않게), `Prefix(object __instance)`/`Postfix(object __instance)`는 `UnityEngine.Component`로 생존 여부를 확인한다. HarmonyX `2.10.2`는 클래스 인스턴스의 `__instance`를 타입 검사 없이 `ldarg.0`으로 넘긴다(`HarmonyManipulator` 디컴파일 실측).
   - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`

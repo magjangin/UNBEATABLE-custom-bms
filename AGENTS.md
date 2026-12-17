@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.3.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 75개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 75개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-17`, 풀코스 4회차):** Build ID `27282936` 재대조·`ilspycmd`로 `ArcadeSongDatabase`(`Awake`/`LoadCustoms`/`Instance`)·`BeatmapIndex.Song.AddBeatmapToCustomSong` 시그니처 불변 확인·xUnit 75개 단위 테스트·3개 프로젝트 경고 0개 빌드 실측 완료, 인게임 실기 재검증은 미확인.
+- **검증 상태 (`2026-12-17`, 풀코스 5회차 · `v0.4.0`):** Build ID `27282936` 재대조·`ilspycmd`로 `ArcadeSongDatabase`(`Awake`/`LoadCustoms`/`Instance`)·`BeatmapIndex.Song.AddBeatmapToCustomSong`·HarmonyX `2.10.2` `__instance` 처리 확인·xUnit 75개 단위 테스트·3개 프로젝트 경고 0개 빌드·모드 DLL에 `Assembly-CSharp` 참조 없음 실측 완료, 인게임 실기 재검증은 미확인.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 
@@ -13,7 +13,8 @@ UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.3.0`, `net472`), 독립 C
 4. **CLI/모드 파서 동기화 및 `net472` 제약 준수:** 파서·타이밍 수정 시 `BmsToUnbeatable/`와 `UNBEATABLE custom mode/` 양쪽에 반영하며, 모드(`net472`)에서는 `double.IsFinite`·`string.Create` 사용을 금지한다.
 5. **순수 로직 분리:** 난이도 판별·음원 선택·노트/홀드 페어링·채널 18 수집·오래된 차트 선별·보존 차트 판정(`KeepsPreviousChart`)·`CopyIfChanged`는 `ChartConversion.cs`에, `.hwa-cache` 직렬화·고아 곡 선별/삭제는 `HwaCache.cs`에, 버전 상수는 `ModMetadata.cs`에 유지해 `UNBEATABLE.Tests`가 직접 링크할 수 있게 둔다.
 6. **디컴파일본 비보관:** 게임 디컴파일 소스는 저장소에 두지 않고 필요 시 `ilspycmd -t <TypeName>`으로 즉시 확인한다.
-7. **버전 및 GitHub 릴리스 규칙:** 패치 번호가 10을 넘어가면 마이너 버전을 올리며(`v0.2.22` → `v0.3.0`), 배포 시 zip으로 묶지 말고 빌드된 `.dll` 파일 자체를 개별 릴리스 에셋으로 첨부한다(`2026-12-01`·`2026-12-17` 지시).
+7. **버전 및 GitHub 릴리스 규칙:** 버그·내성·최적화는 패치, 새 기능은 마이너를 올리고(`v0.3.0` → `v0.4.0`: 고아 곡 정리), 패치 번호가 10을 넘어가도 마이너를 올리며(`v0.2.22` → `v0.3.0`), 배포 시 zip으로 묶지 말고 빌드된 `.dll` 파일 자체를 개별 릴리스 에셋으로 첨부한다(`2026-12-01`·`2026-12-17` 지시).
+8. **`Assembly-CSharp` 컴파일 참조 금지 (풀코스 5회차):** 모드 csproj에는 `Assembly-CSharp` 참조가 없다. 게임 타입은 `UnbeatableModEntry.ResolveGameType`(정규 이름 → 단순 이름 폴백), 멤버는 리플렉션 후보명으로 찾고, Harmony 패치의 `__instance`는 `object`로 받는다. 게임 타입을 코드에 직접 쓰면 빌드가 실패하는 것이 의도다(업데이트로 이름이 바뀌어도 JIT `TypeLoadException`이 날 자리가 없게 하기 위함).
 
 ## 빌드 · 테스트 · 실행
 

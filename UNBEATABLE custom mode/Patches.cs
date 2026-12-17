@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Reflection;
-using Arcade.UI.SongSelect;
 using HarmonyLib;
 using UnityEngine;
 
@@ -17,6 +16,8 @@ namespace UnbeatableCustomMode;
 /// rename members degrade gracefully with a diagnostic warning instead of crashing PatchAll(). Instance
 /// and SelectableCategories are also read by reflection (not compiled member references), because a
 /// MissingMethodException thrown while JIT-compiling a Prefix/Postfix would escape into Awake() itself.
+/// ArcadeSongDatabase itself is resolved at runtime too (simple-name fallback if its namespace moves);
+/// __instance is typed object, so the mod has no compile-time reference to Assembly-CSharp.
 /// </summary>
 [HarmonyPatch]
 public static class ForceLoadCustomSongsPatch
@@ -27,32 +28,48 @@ public static class ForceLoadCustomSongsPatch
     private static readonly string[] CustomCategoryFieldCandidates =
         { "customCategory", "_customCategory", "m_customCategory" };
 
-    private static readonly MethodInfo AwakeMethod =
-        typeof(ArcadeSongDatabase).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    private static readonly Type DatabaseType =
+        UnbeatableModEntry.ResolveGameType("Arcade.UI.SongSelect.ArcadeSongDatabase", "ArcadeSongDatabase");
+
+    // Parameterless overload only: a plain GetMethod("Awake") would throw AmbiguousMatchException from this
+    // static initializer if an update ever added an Awake overload.
+    private static readonly MethodInfo AwakeMethod = DatabaseType?.GetMethod(
+        "Awake",
+        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+        null,
+        Type.EmptyTypes,
+        null);
 
     private static readonly FieldInfo LoadCustomSongsField = ResolveBoolField(
-        typeof(ArcadeSongDatabase),
+        DatabaseType,
         BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
         LoadCustomSongsFieldCandidates);
 
     private static readonly FieldInfo CustomCategoryField = ResolveField(
-        typeof(ArcadeSongDatabase),
+        DatabaseType,
         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
         CustomCategoryFieldCandidates);
 
     private static readonly PropertyInfo SelectableCategoriesProperty =
-        typeof(ArcadeSongDatabase).GetProperty(
+        DatabaseType?.GetProperty(
             "SelectableCategories",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
     private static readonly PropertyInfo InstanceProperty =
-        typeof(ArcadeSongDatabase).GetProperty(
+        DatabaseType?.GetProperty(
             "Instance",
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
     [HarmonyPrepare]
     public static bool Prepare()
     {
+        if (DatabaseType == null)
+        {
+            UnbeatableModEntry.Log?.Warning(
+                "ArcadeSongDatabase type was not found in Assembly-CSharp. A game update may have renamed it; skipping custom-song auto-enable patch.");
+            return false;
+        }
+
         if (AwakeMethod == null)
         {
             UnbeatableModEntry.Log?.Warning(
@@ -68,7 +85,7 @@ public static class ForceLoadCustomSongsPatch
         }
 
         UnbeatableModEntry.Log?.Msg(
-            $"ForceLoadCustomSongsPatch bound (game={Application.version}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+            $"ForceLoadCustomSongsPatch bound (game={Application.version}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
 
         return true;
     }
@@ -76,9 +93,9 @@ public static class ForceLoadCustomSongsPatch
     [HarmonyTargetMethod]
     public static MethodBase TargetMethod() => AwakeMethod;
 
-    public static void Prefix(ArcadeSongDatabase __instance)
+    public static void Prefix(object __instance)
     {
-        if (__instance == null || __instance.gameObject == null) return;
+        if (!IsAlive(__instance)) return;
         object current = GetSingleton();
         if (current != null && !ReferenceEquals(current, __instance)) return;
 
@@ -94,9 +111,9 @@ public static class ForceLoadCustomSongsPatch
         }
     }
 
-    public static void Postfix(ArcadeSongDatabase __instance)
+    public static void Postfix(object __instance)
     {
-        if (__instance == null || __instance.gameObject == null) return;
+        if (!IsAlive(__instance)) return;
 
         try
         {
@@ -133,6 +150,10 @@ public static class ForceLoadCustomSongsPatch
         }
     }
 
+    // Unity's overloaded == (via the static type Component) also treats a destroyed object as null.
+    private static bool IsAlive(object instance) =>
+        instance is Component component && component != null && component.gameObject != null;
+
     private static object GetSingleton()
     {
         try
@@ -153,6 +174,7 @@ public static class ForceLoadCustomSongsPatch
 
     private static FieldInfo ResolveField(Type type, BindingFlags flags, string[] candidates)
     {
+        if (type == null) return null;
         foreach (var name in candidates)
         {
             var field = type.GetField(name, flags);
