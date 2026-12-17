@@ -17,6 +17,7 @@
   - 게임 실행 시 `<GameRoot>/hwa/<곡이름>/` 폴더 내의 BMS 채보와 음원(`music.*`, `bgm.*`, `song.*`, `audio.*` 우선)을 탐색합니다.
   - UNBEATABLE 커스텀 곡 규격(`CustomSongs`)으로 자동 변환해 `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`에 저장·로드합니다.
   - **증분 변환 캐시(`.hwa-cache`):** BMS 파일 크기·수정 시각·음원 파일명이 바뀌지 않은 채보는 재실행 시 다시 파싱/저장하지 않습니다.
+  - **고아 곡 자동 정리:** `hwa/<곡>` 폴더를 지우면 다음 실행 때 `CustomSongs/<곡>`의 변환 사본도 정리되어 곡 선택 화면에서 사라집니다. 모드가 만든 폴더(`.hwa-cache`가 있는 폴더)에서 모드가 쓴 파일만 지우며, 사용자가 넣은 다른 파일이 있으면 폴더는 남깁니다. `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `PruneOrphanedSongs = false`로 끌 수 있습니다.
 - **Harmony 패치 적용 (`-customsongs` 인수 불필요)**
   - `ArcadeSongDatabase.Awake` 진입 시 `_loadCustomSongs`를 활성화해 스팀 실행 옵션에 `-customsongs`를 넣지 않아도 `Custom songs` 카테고리가 한 번의 DB 로드 패스로 활성화됩니다.
 - **수록곡 및 컨텐츠 자동 해금 (`UnlockAll` 설정 지원)**
@@ -121,7 +122,7 @@ BmsToUnbeatable --help | --version
 
 ## ⚡ 인코딩 · 안정성 · 성능
 
-- **인코딩 자동 감지:** UTF-8 BOM, UTF-16 LE/BE BOM 및 유효한 UTF-8(한국어/유니코드 제목·아티스트)을 먼저 인식하고, 해당하지 않을 때 Shift-JIS로 폴백합니다.
+- **인코딩 자동 감지:** UTF-8 BOM, UTF-16 LE/BE BOM 및 유효한 UTF-8(한국어/유니코드 제목·아티스트)을 먼저 인식하고(예외 없는 바이트 검사), 해당하지 않을 때 Shift-JIS로 폴백합니다. 게임 런타임(Mono)에 Shift-JIS 코드 페이지가 없으면 UTF-8로 읽으므로 Shift-JIS 제목·아티스트는 깨져 보일 수 있습니다(노트 변환에는 영향 없음). 깨지면 BMS를 UTF-8로 저장하세요.
 - **견고한 파싱과 예외 격리:** 제로-Regex 스캐너로 고속 파싱하며, 잘못된 `#BPM`/`#STOP`/`02` 변박(`Infinity`, `NaN`, 음수, 0)이나 깨진 `03` 16진 BPM 토큰, 따옴표·특수문자가 포함된 `#WAV` 경로는 곡 전체를 중단시키지 않고 안전하게 처리합니다. 한 곡 폴더에 여러 BMS가 있을 때 하나가 실패하거나 잠긴 파일이 있어도 나머지 차트는 계속 변환됩니다.
 - **중복 라인·변속·STOP 정밀 처리:** 같은 마디·채널에 여러 줄이 들어온 경우 덮어쓰지 않고 LCM 그리드로 병합하며, STOP 정지 구간의 시작 지점에 놓인 노트는 정지 전 시각을 유지하고 평탄 배열 + O(log N) 이진 탐색으로 고속 변환합니다.
 - **빠른 재실행 및 원자적 쓰기:** 음원·커버·BGA는 크기와 수정 시각이 같으면 복사를 건너뛰며, BMS 역시 `.hwa-cache`를 통해 변경분만 다시 변환하고 변경이 없으면 캐시 재쓰기도 생략합니다. 출력 `.txt`와 `.hwa-cache`는 임시 파일(`.tmp`)에 먼저 기록한 뒤 교체해 비정상 종료 시 파일 손상을 방지합니다.
