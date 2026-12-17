@@ -775,4 +775,50 @@ public sealed class BmsConversionTests : IDisposable
     {
         Assert.Equal(expected, ChartConversion.ResolveStageCoverFileName(input));
     }
+
+    [Fact]
+    public void SelectStaleChartFiles_KeepsLiveAndPreservedDifficultiesAndIgnoresNonTxt()
+    {
+        string dir = Path.Combine(_tempDir, "Song");
+        var existing = new[]
+        {
+            Path.Combine(dir, "Easy.txt"),
+            Path.Combine(dir, "hard.TXT"),
+            Path.Combine(dir, "Star.txt"),
+            Path.Combine(dir, "music.ogg"),
+            Path.Combine(dir, "cover.png"),
+            Path.Combine(dir, HwaCacheStore.CacheFileName),
+        };
+
+        // "Hard" failed this run but is passed as preserved, so its previous export survives.
+        var stale = ChartConversion.SelectStaleChartFiles(existing, new[] { "Easy", "Hard", null, "" });
+
+        Assert.Equal(new[] { Path.Combine(dir, "Star.txt") }, stale);
+    }
+
+    [Theory]
+    [InlineData("hwa\uFF14.bms")]
+    [InlineData("hwa\u0664.bms")]
+    public void ResolveDifficulty_IgnoresNonAsciiTrailingDigits(string escapedName)
+    {
+        string filename = System.Text.RegularExpressions.Regex.Unescape(escapedName);
+        string warning = null;
+        string actual = ChartConversion.ResolveDifficulty(Path.Combine(_tempDir, filename), "TestSong", w => warning = w);
+
+        Assert.Equal(ChartConversion.FallbackDifficulty, actual);
+        Assert.NotNull(warning);
+        Assert.Contains("no trailing difficulty number", warning);
+    }
+
+    [Fact]
+    public void Parser_SharesInternedChannelKeysAcrossMeasures()
+    {
+        var chart = BmsParser.ParseContent("#WAV01 Default.wav\n#00111:01\n#00211:0001\n#00316:01");
+        string key1 = chart.Measures[1].Keys.Single();
+        string key2 = chart.Measures[2].Keys.Single();
+
+        Assert.Equal("11", key1);
+        Assert.Same(key1, key2);
+        Assert.Equal("16", chart.Measures[3].Keys.Single());
+    }
 }
