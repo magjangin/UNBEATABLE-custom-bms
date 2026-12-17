@@ -91,10 +91,16 @@ else if (ChartConversion.TryNormalizeDifficulty(difficultyArg, out string normal
 {
     difficulty = normalizedDiff;
 }
-else
+else if (ChartConversion.IsValidSongFolderName(difficultyArg))
 {
     Console.Error.WriteLine($"  [warn] '{difficultyArg}' is not in BeatmapIndex.selectableDifficulties ({string.Join(", ", ChartConversion.SelectableDifficulties)}); exporting as-is, but it may be hidden in song select.");
-    difficulty = difficultyArg;
+    difficulty = difficultyArg.Trim();
+}
+else
+{
+    // The difficulty becomes "<difficulty>.txt" inside the song folder, so it must be a plain file name.
+    Console.Error.WriteLine($"Invalid --difficulty value: '{difficultyArg}' (must be a file name without path separators or invalid characters).");
+    return 1;
 }
 
 if (string.IsNullOrWhiteSpace(outRoot))
@@ -104,34 +110,44 @@ if (string.IsNullOrWhiteSpace(outRoot))
         "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
 }
 
-Console.WriteLine($"Parsing {bmsPath} ...");
-var chart = BmsParser.Parse(bmsPath);
-Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm}");
+string songFolder = Path.Combine(outRoot, songFolderName);
+string audioFileName = Path.GetFileName(audioPath);
 
-if (string.IsNullOrWhiteSpace(creator))
-    creator = string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist;
-
-var timing = new BmsTiming(chart);
-
-var notes = ChartConversion.BuildNotes(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
-if (notes.Count == 0)
+try
 {
-    Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
+    Console.WriteLine($"Parsing {bmsPath} ...");
+    var chart = BmsParser.Parse(bmsPath);
+    Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm}");
+
+    if (string.IsNullOrWhiteSpace(creator))
+        creator = string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist;
+
+    var timing = new BmsTiming(chart);
+
+    var notes = ChartConversion.BuildNotes(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+    if (notes.Count == 0)
+    {
+        Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
+        return 1;
+    }
+
+    var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+
+    Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
+
+    Directory.CreateDirectory(songFolder);
+
+    string audioDest = Path.Combine(songFolder, audioFileName);
+    ChartConversion.CopyIfChanged(audioPath, audioDest);
+
+    UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
+}
+catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+{
+    // Locked/unreadable chart, unwritable --out, or a path the OS rejects: one clear line, not a stack trace.
+    Console.Error.WriteLine($"Conversion failed: {ex.Message}");
     return 1;
 }
-
-var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
-
-Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
-
-string songFolder = Path.Combine(outRoot, songFolderName);
-Directory.CreateDirectory(songFolder);
-
-string audioFileName = Path.GetFileName(audioPath);
-string audioDest = Path.Combine(songFolder, audioFileName);
-CopyIfChanged(audioPath, audioDest);
-
-UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
 
 Console.WriteLine();
 Console.WriteLine($"Done -> {songFolder}");
@@ -140,22 +156,6 @@ Console.WriteLine();
 Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
 Console.WriteLine("(or install the MelonLoader mod, which enables CustomSongs automatically).");
 return 0;
-
-static void CopyIfChanged(string src, string dest)
-{
-    if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
-        return;
-
-    if (File.Exists(dest))
-    {
-        var s = new FileInfo(src);
-        var d = new FileInfo(dest);
-        if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc)
-            return;
-    }
-
-    File.Copy(src, dest, overwrite: true);
-}
 
 static void PrintUsage()
 {

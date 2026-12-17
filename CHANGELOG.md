@@ -12,7 +12,17 @@ All notable changes to this project will be documented in this file.
 ### Changed (풀코스 1회차)
 - `Patches.cs`: `ArcadeSongDatabase.Instance` and `SelectableCategories` are read through cached reflection, and the category list is handled as a non-generic `IList`, so a renamed member or category type cannot throw a JIT `MissingMethodException`/`TypeLoadException` out of the patched `Awake()`.
 - `BmsParser.cs`: Measure-line channel keys `00`-`99` are interned in a static table instead of allocating a 2-char substring per line.
-- `UNBEATABLE.Tests`: 4 new cases (stale-chart selection, non-ASCII trailing digits, interned channel keys) - 67 tests.
+- `UNBEATABLE.Tests`: 4 new cases (stale-chart selection, non-ASCII trailing digits, interned channel keys) - 67 tests at that point.
+
+### Fixed (풀코스 2회차)
+- `BmsToUnbeatable/Program.cs`: A non-standard `--difficulty` value is only exported as-is when it is a plain file name; values such as `..\evil` (which would have written `<difficulty>.txt` outside the song folder) are rejected with exit code 1.
+- `BmsToUnbeatable/Program.cs`: I/O, access and invalid-path errors during parse/copy/export print one `Conversion failed:` line and exit 1 instead of an unhandled-exception stack trace.
+
+### Changed (풀코스 2회차)
+- `Main.cs`: If `Arcade.Progression.MainProgressionContainer` cannot be resolved by its qualified name, `UnlockAll` scans `Assembly-CSharp` for the simple type name, so a namespace move in a game update does not silently disable it.
+- `ChartConversion.CopyIfChanged`: Shared by the mod and the CLI (was two copies) and covered by a unit test.
+- `ChartConversion.DifficultyWordRegex`: Dropped `RegexOptions.Compiled` (only a few dozen file names per launch; compiling the matcher on Mono costs more startup time than it saves) and added `CultureInvariant`.
+- `UNBEATABLE.Tests`: 68 tests.
 
 ## [0.3.0] - 2026-12-17
 
