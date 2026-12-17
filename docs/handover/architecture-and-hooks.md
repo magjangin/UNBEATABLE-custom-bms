@@ -28,11 +28,11 @@
 
 - **Melon 특성 (`Main.cs`):**
   - `[assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]`
-  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.2.21`)
+  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.2.22`)
 - **Harmony 대상 (`Patches.cs`):**
   - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`[HarmonyPrepare]` + `[HarmonyTargetMethod]` + `Prefix` + 방어적 `Postfix`)
   - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (56개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (63개 테스트)

@@ -107,6 +107,7 @@ public static class HwaSongLoader
         // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
         // "Duplicate difficulty" throw.
         var claimed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var claimedOrder = new List<string>(bmsPaths.Count);
 
         foreach (var bmsPath in bmsPaths)
         {
@@ -131,6 +132,7 @@ public static class HwaSongLoader
                     File.Exists(txtPath))
                 {
                     claimed[difficulty] = bmsName;
+                    claimedOrder.Add(difficulty);
                     nextCache[difficulty] = cached;
                     stats.CachedCharts++;
                     continue;
@@ -149,13 +151,15 @@ public static class HwaSongLoader
                 string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
                 UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
                 claimed[difficulty] = bmsName;
+                claimedOrder.Add(difficulty);
                 nextCache[difficulty] = new HwaCacheEntry
                 {
                     Difficulty = difficulty,
                     BmsName = bmsName,
                     BmsLength = bmsInfo.Length,
                     BmsLastWriteUtcTicks = bmsInfo.LastWriteTimeUtc.Ticks,
-                    AudioFileName = audioFileName
+                    AudioFileName = audioFileName,
+                    StageCoverFile = ChartConversion.ResolveStageCoverFileName(chart.StageFile) ?? string.Empty
                 };
                 cacheDirty = true;
                 stats.ConvertedCharts++;
@@ -177,12 +181,25 @@ public static class HwaSongLoader
             return;
         }
 
-        // Only revisit the fallback cover when something was re-converted. Every chart is consulted, not just
-        // the re-converted ones: a cached difficulty may be the only one that names a #STAGEFILE.
-        if (!hasExplicitCover && cacheDirty)
+        // Sync #STAGEFILE fallback cover or prune stale cover.png using cached StageCoverFile metadata
+        // (no BMS re-parsing needed on cache hits).
+        if (!hasExplicitCover)
         {
             string coverDest = Path.Combine(outDir, "cover.png");
-            string stageCover = ChartConversion.FindStageCover(songDir, bmsPaths);
+            string stageCover = null;
+            foreach (string diff in claimedOrder)
+            {
+                if (!nextCache.TryGetValue(diff, out var entry) || string.IsNullOrEmpty(entry.StageCoverFile))
+                    continue;
+
+                string candidate = Path.Combine(songDir, entry.StageCoverFile);
+                if (File.Exists(candidate))
+                {
+                    stageCover = candidate;
+                    break;
+                }
+            }
+
             if (stageCover != null)
             {
                 CopyIfChanged(stageCover, coverDest);

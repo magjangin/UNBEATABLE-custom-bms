@@ -13,6 +13,7 @@ public sealed class HwaCacheEntry
     public long BmsLength;
     public long BmsLastWriteUtcTicks;
     public string AudioFileName;
+    public string StageCoverFile;
 }
 
 /// <summary>
@@ -43,7 +44,7 @@ public static class HwaCacheStore
                 if (line.Length == 0) continue;
 
                 string[] parts = line.Split('|');
-                if (parts.Length != 5) continue;
+                if (parts.Length < 5 || parts.Length > 6) continue;
                 if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
 
                 if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len)) continue;
@@ -55,7 +56,8 @@ public static class HwaCacheStore
                     BmsName = parts[1],
                     BmsLength = len,
                     BmsLastWriteUtcTicks = ticks,
-                    AudioFileName = parts[4]
+                    AudioFileName = parts[4],
+                    StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
                 };
             }
         }
@@ -76,12 +78,13 @@ public static class HwaCacheStore
         {
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,
-                "{0}|{1}|{2}|{3}|{4}",
+                "{0}|{1}|{2}|{3}|{4}|{5}",
                 e.Difficulty,
                 e.BmsName,
                 e.BmsLength,
                 e.BmsLastWriteUtcTicks,
-                e.AudioFileName));
+                e.AudioFileName,
+                e.StageCoverFile ?? string.Empty));
         }
 
         try
