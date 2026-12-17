@@ -24,6 +24,7 @@ public static class HwaSongLoader
         public int ConvertedCharts;
         public int CachedCharts;
         public int FailedCharts;
+        public int FailedSongs;
         public int RemovedSongs;
     }
 
@@ -69,7 +70,9 @@ public static class HwaSongLoader
             }
             catch (Exception ex)
             {
-                stats.FailedCharts++;
+                // Folder-level failure (unlisted folder, locked audio, unwritable CustomSongs/<song>), not
+                // one chart - counted separately so the summary line does not over-report chart failures.
+                stats.FailedSongs++;
                 logger.Error($"Failed to convert '{songDir}': {ex}");
             }
         }
@@ -87,7 +90,7 @@ public static class HwaSongLoader
         }
 
         sw.Stop();
-        logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed, {stats.RemovedSongs} orphaned song(s) removed) in {sw.ElapsedMilliseconds}ms.");
+        logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed, {stats.FailedSongs} folder(s) failed, {stats.RemovedSongs} orphaned song(s) removed) in {sw.ElapsedMilliseconds}ms.");
     }
 
     /// <summary>
@@ -139,20 +142,13 @@ public static class HwaSongLoader
             return;
         }
 
+        // Nothing is written to CustomSongs/<song> until at least one chart converts (or is cached), and
+        // ".hwa-cache" is saved before the audio/media copies. Every folder the mod creates therefore carries
+        // the marker that orphan cleanup relies on; a folder whose charts never converted used to keep a
+        // copied (tens of MB) audio file that nothing would ever remove.
         string outDir = Path.Combine(customSongsRoot, songName);
-        Directory.CreateDirectory(outDir);
-
         string audioFileName = Path.GetFileName(audioPath);
-        ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
-
-        string[] existingOutFiles = Directory.GetFiles(outDir);
-        PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
-
-        bool hasExplicitCover = File.Exists(Path.Combine(songDir, "cover.png"));
-        if (hasExplicitCover)
-            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
-        SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
-        SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
+        string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : new string[0];
 
         var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion);
         var nextCache = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
@@ -240,9 +236,29 @@ public static class HwaSongLoader
 
         if (claimed.Count == 0)
         {
-            logger.Warning($"'{songName}': none of the {bmsPaths.Count} BMS file(s) produced a chart - leaving any previously converted .txt in place.");
+            logger.Warning($"'{songName}': none of the {bmsPaths.Count} BMS file(s) produced a chart - leaving any previously converted files in place.");
             return;
         }
+
+        Directory.CreateDirectory(outDir);
+        if (cacheDirty || nextCache.Count != cache.Count)
+        {
+            HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, nextCache.Values);
+        }
+
+        ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
+
+        // A chart kept from an earlier run (preserved) still names the audio it was exported with, and the
+        // game takes a custom song's audio from whichever .txt it reads first - so older audio stays until
+        // every chart has converted against the new one.
+        if (!ChartConversion.KeepsPreviousChart(existingOutFiles, preserved))
+            PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
+
+        bool hasExplicitCover = File.Exists(Path.Combine(songDir, "cover.png"));
+        if (hasExplicitCover)
+            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+        SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
+        SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
 
         // Sync #STAGEFILE fallback cover or prune stale cover.png using cached StageCoverFile metadata
         // (no BMS re-parsing needed on cache hits).
@@ -266,11 +282,6 @@ public static class HwaSongLoader
                 if (TryDeleteFile(coverDest, songName, "stale 'cover.png'", logger))
                     logger.Msg($"'{songName}': removed stale 'cover.png' - source file was removed.");
             }
-        }
-
-        if (cacheDirty || nextCache.Count != cache.Count)
-        {
-            HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, nextCache.Values);
         }
 
         PruneStaleCharts(existingOutFiles, songName, claimed.Keys.Concat(preserved), logger);
