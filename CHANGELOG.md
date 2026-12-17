@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-17
+
+### Changed
+- Bumped minor version from `0.2.22` to `0.3.0` per updated versioning policy (roll minor version once patch exceeds 10).
+
+### Verification
+- 63 unit tests pass; mod, CLI and test projects rebuild in Release/Debug with 0 warnings. Not run in game.
+
 ## [0.2.22] - 2026-12-17
 
 ### Fixed
