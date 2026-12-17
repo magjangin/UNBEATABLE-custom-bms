@@ -14,6 +14,8 @@
 - `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작
 - `.hwa-cache` 캐시 적중/무효화 및 `#STAGEFILE` `.png` 커버 폴백 동작
 - `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 리플렉션 토글의 실제 게임 실행(인게임) 확인
+- 풀코스 3회차 고아 곡 정리(`PruneOrphanedSongs`): `hwa/<곡>` 삭제 후 재실행 시 곡 선택 화면에서 사라지는지, 로그 `orphaned song(s) removed` 수치
+- 게임 Mono에서 `Encoding.GetEncoding("shift_jis")`가 실패하는지(`I18N.CJK.dll` 부재는 실측), Shift-JIS 제목이 대체 문자로 보이는지
 - DepotDownloader 다운그레이드 기록 (현재 설치 폴더에서 미확인)
 
 ## 3. 다음 작업자에게
@@ -21,6 +23,13 @@
 1. 작업 전 `appmanifest_2240620.acf`의 `buildid`를 기준 Build ID(**`27282936`**)와 비교한다. 다르면 `ilspycmd`로 `ArcadeSongDatabase.Awake` / `LoadDatabase` / `MainProgressionContainer` 시그니처부터 다시 확인한다.
 2. 인게임 동작을 확인하면 위 **미확인** 항목을 실측 결과로 갱신한다.
 
-## 커버 폴백은 모든 차트를 본다 (`v0.2.21`)
+## 커버 폴백은 모든 차트를 본다 (`v0.2.21` → `v0.2.22` → 풀코스 3회차)
 
-- `#STAGEFILE` 커버를 이번에 다시 변환한 차트에서만 찾으면, 캐시로 건너뛴 다른 난이도만 `#STAGEFILE`을 가진 곡에서 `cover.png`가 "오래된 파일"로 지워진다. `ChartConversion.FindStageCover`가 폴더의 모든 BMS를 확인한다.
+- `#STAGEFILE` 커버를 이번에 다시 변환한 차트에서만 찾으면, 캐시로 건너뛴 다른 난이도만 `#STAGEFILE`을 가진 곡에서 `cover.png`가 "오래된 파일"로 지워진다(`v0.2.21`에서 발견).
+- `v0.2.21`은 매 실행 모든 BMS를 다시 파싱해 찾았고, `v0.2.22`는 `.hwa-cache` 6번째 필드(`StageCoverFile`)를 읽도록 바꿨으나 캐시 값을 검증 없이 `Path.Combine`에 넣었다. 풀코스 3회차부터 캐시 이름을 `ChartConversion.FindStageCover`로 넘겨 다시 검증한다. 모든 차트를 보되 BMS 재파싱은 하지 않는다.
+
+## 고아 곡 정리에서 피한 함정 (풀코스 3회차)
+
+- **폴더 통째로 지우기 금지:** `Directory.Delete(outDir, recursive: true)`는 사용자가 넣은 파일까지 지운다. 캐시에 적힌 이름과 고정 미디어 이름만 지우고, 폴더는 비었을 때만 지운다.
+- **`.hwa-cache` 먼저 지우기 금지:** 잠긴 파일 때문에 일부만 지워졌는데 캐시가 사라지면 그 폴더는 더 이상 "모드가 만든 폴더"로 인식되지 않아 영원히 남는다. 캐시는 마지막에, 나머지가 모두 지워졌을 때만 지운다.
+- **`hwa/`가 없던 첫 실행 정리 금지:** `CustomSongs`는 설치본끼리 공유되므로, 새 설치본의 빈 `hwa/`를 기준으로 정리하면 다른 설치본에서 변환한 곡이 모두 지워진다.

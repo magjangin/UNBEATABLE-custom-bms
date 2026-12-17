@@ -24,6 +24,17 @@ All notable changes to this project will be documented in this file.
 - `ChartConversion.DifficultyWordRegex`: Dropped `RegexOptions.Compiled` (only a few dozen file names per launch; compiling the matcher on Mono costs more startup time than it saves) and added `CultureInvariant`.
 - `UNBEATABLE.Tests`: 68 tests.
 
+### Added (풀코스 3회차)
+- `HwaSongLoader.cs` / `HwaCache.cs` / `Main.cs`: Converted songs whose `hwa/<song>` source folder was deleted are removed from `CustomSongs` at startup instead of staying in song select forever. Only folders holding `.hwa-cache` are touched, and only the files the mod itself writes there (cached `<difficulty>.txt`, the cached audio name if it has an audio extension, `cover.png`/`video.mp4`/`video.webm`, leftover `.tmp` files, `.hwa-cache`); the folder is removed only when nothing else is left. `.hwa-cache` is deleted last and only after every other owned file is gone, so a locked file is retried next launch. Skipped when `hwa/` did not exist before this launch (fresh or second install sharing the same `CustomSongs`). Toggle: `MelonPreferences` `[UNBEATABLE_Custom_Mode]` `PruneOrphanedSongs` (default `true`).
+
+### Fixed (풀코스 3회차)
+- `HwaSongLoader.cs` / `ChartConversion.FindStageCover`: The `#STAGEFILE` cover fallback re-validates the cover names read from `.hwa-cache` (a hand-editable file), so `..\x.png` can no longer copy a file from outside the song folder. `FindStageCover` now takes the cached names (it was unused since `v0.2.22` and re-parsed every BMS).
+
+### Changed (풀코스 3회차)
+- `BmsParser.DecodeBmsBytes`: UTF-8 is validated with a non-throwing byte scan (`BmsParser.IsValidUtf8`) instead of catching `DecoderFallbackException` for every Shift-JIS chart, and the Shift-JIS lookup is resolved once and cached (the game's `Managed` folder ships no `I18N.CJK.dll`, so the lookup most likely throws on every call there).
+- `ChartConversion.cs` / `Polyfills.cs`: Working-copy line endings normalized to CRLF like the rest of the repo.
+- `UNBEATABLE.Tests`: 6 new cases (cache-name traversal, UTF-8 validator vs. strict decoder incl. 5,000 random inputs, orphan selection, owned-file listing, owned-file deletion and locked-file retry) - 74 tests.
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed
