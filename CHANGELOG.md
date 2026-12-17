@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+Minor bump: round 3 added a feature (orphaned-song cleanup with the new `PruneOrphanedSongs` preference). Covers full-course rounds 1-5.
+
+### Verification
+- 75 unit tests pass; mod (`MSBuild` Release), CLI and test projects rebuild with 0 warnings. The built mod DLL references only `mscorlib`, `System`, `System.Core`, `MelonLoader`, `0Harmony` and `UnityEngine.CoreModule`. Steam Build ID `27282936` unchanged. Not run in game.
+
+### Fixed (풀코스 5회차)
+- `Main.cs`: The mod logger is set in `OnEarlyInitializeMelon`. MelonLoader 0.7.3 runs Harmony patching (`MelonHarmonyInit`, hence `ForceLoadCustomSongsPatch.Prepare`) before `OnApplicationStart` calls `OnInitializeMelon`, so the logger was still null there: the patch's `bound (...)` diagnostic line and its "member not found" warnings, added in `v0.2.16`, were never printed.
+
+### Changed (풀코스 5회차)
+- `Patches.cs` / `Main.cs`: `ArcadeSongDatabase` is resolved at runtime through `UnbeatableModEntry.ResolveGameType` (full name, then simple-name fallback in `Assembly-CSharp`), and `Prefix`/`Postfix` take `object __instance`. The custom-song patch therefore survives a namespace move in a game update. The same resolver replaces the `MainProgressionContainer`-only lookup.
+- `UNBEATABLE custom mode.csproj`: Dropped the `Assembly-CSharp` reference. The mod has no compile-time reference into game code, so a renamed or moved game type can no longer surface as a JIT `TypeLoadException`, and the build fails if one is added by accident.
+- `Patches.cs`: `Awake` is looked up as the parameterless overload, so an added `Awake` overload cannot throw `AmbiguousMatchException` from the patch's static initializer.
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.0`. The cache format version follows the mod version, so every song re-converts once after updating.
+
 ### Fixed (풀코스 1회차)
 - `HwaSongLoader.cs` / `ChartConversion.cs`: A BMS that throws or converts to 0 notes no longer deletes the `<difficulty>.txt` it exported on an earlier run when another chart in the same folder still converts. Stale-chart selection moved to the pure, tested `ChartConversion.SelectStaleChartFiles`.
 - `HwaSongLoader.cs`: Failure to create `hwa/` or `CustomSongs/` (or to list `hwa/`) is now logged once and skips conversion instead of throwing out of `OnInitializeMelon`.

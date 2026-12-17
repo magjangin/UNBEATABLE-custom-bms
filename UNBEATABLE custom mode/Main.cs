@@ -10,15 +10,25 @@ namespace UnbeatableCustomMode;
 
 public class UnbeatableModEntry : MelonMod
 {
-    private const string ProgressionSimpleName = "MainProgressionContainer";
-    private const string ProgressionTypeName = "Arcade.Progression." + ProgressionSimpleName + ", Assembly-CSharp";
+    private const string GameAssemblyName = "Assembly-CSharp";
     private static readonly string[] UnlockAllMemberCandidates = { "unlockAll", "UnlockAll", "_unlockAll" };
 
     internal static MelonLogger.Instance Log { get; private set; }
 
-    public override void OnInitializeMelon()
+    /// <summary>
+    /// MelonLoader 0.7 runs HarmonyInit (and so ForceLoadCustomSongsPatch.Prepare) on MelonHarmonyInit,
+    /// before OnApplicationStart calls OnInitializeMelon. Setting Log only in OnInitializeMelon left it
+    /// null during Prepare, silently dropping the patch's bind line and every "not found" warning.
+    /// MelonBase.Register creates LoggerInstance before calling this.
+    /// </summary>
+    public override void OnEarlyInitializeMelon()
     {
         Log = LoggerInstance;
+    }
+
+    public override void OnInitializeMelon()
+    {
+        Log ??= LoggerInstance;
 
         var prefs = MelonPreferences.CreateCategory("UNBEATABLE_Custom_Mode", "UNBEATABLE Custom Mode");
         var unlockAllEntry = prefs.CreateEntry(
@@ -51,7 +61,7 @@ public class UnbeatableModEntry : MelonMod
     {
         try
         {
-            Type progressionType = ResolveProgressionType();
+            Type progressionType = ResolveGameType("Arcade.Progression.MainProgressionContainer", "MainProgressionContainer");
             if (progressionType == null)
             {
                 logger.Warning("MainProgressionContainer type not found; skipping UnlockAll (game update may have moved it).");
@@ -85,17 +95,19 @@ public class UnbeatableModEntry : MelonMod
     }
 
     /// <summary>
-    /// Assembly-qualified lookup first; if a game update moves the class to another namespace, fall back
-    /// to the first type named MainProgressionContainer in Assembly-CSharp.
+    /// Finds a game type at runtime: by full name in Assembly-CSharp first, then - if a game update moved
+    /// the class to another namespace - the first Assembly-CSharp type with the same simple name. The mod
+    /// has no compile-time reference to Assembly-CSharp at all, so a renamed or moved type can only make
+    /// this return null (and the caller log a warning), never throw TypeLoadException while JIT-compiling.
     /// </summary>
-    private static Type ResolveProgressionType()
+    internal static Type ResolveGameType(string fullName, string simpleName)
     {
-        Type type = Type.GetType(ProgressionTypeName, throwOnError: false);
+        Type type = Type.GetType(fullName + ", " + GameAssemblyName, throwOnError: false);
         if (type != null) return type;
 
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (!string.Equals(assembly.GetName().Name, "Assembly-CSharp", StringComparison.Ordinal)) continue;
+            if (!string.Equals(assembly.GetName().Name, GameAssemblyName, StringComparison.Ordinal)) continue;
 
             Type[] types;
             try
@@ -109,7 +121,7 @@ public class UnbeatableModEntry : MelonMod
 
             foreach (Type candidate in types)
             {
-                if (candidate != null && string.Equals(candidate.Name, ProgressionSimpleName, StringComparison.Ordinal))
+                if (candidate != null && string.Equals(candidate.Name, simpleName, StringComparison.Ordinal))
                     return candidate;
             }
         }

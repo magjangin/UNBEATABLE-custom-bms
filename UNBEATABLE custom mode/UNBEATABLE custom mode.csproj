@@ -48,10 +48,8 @@
       <HintPath>$(GameDir)\MelonLoader\net472\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(GameDir)\UNBEATABLE_Data\Managed\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <!-- No Assembly-CSharp reference on purpose: every game type/member is resolved by reflection
+         (Patches.cs, Main.cs), so a game update can never fail the mod with a JIT TypeLoadException. -->
     <Reference Include="UnityEngine">
       <HintPath>$(GameDir)\UNBEATABLE_Data\Managed\UnityEngine.dll</HintPath>
       <Private>false</Private>
