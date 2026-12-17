@@ -1,22 +1,22 @@
 # 환경 · 버전 · 빌드 · 배포
 
-> 최종 갱신: `2026-12-17` (`v0.2.21` 커버 삭제 결함 수정).
+> 최종 갱신: `2026-12-17` (`v0.2.22` 풀코스 감사·최적화·캐시 커버 정리 수정).
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 55개 테스트)
-- **버전:** `0.2.21` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 63개 테스트)
+- **버전:** `0.2.22` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
 - **버전 정책:** 패치 번호가 50 이상에 도달하면 마이너 버전을 올린다(`v0.2.1`~`v0.2.50` → `v0.3.0`).
 - **솔루션:** `UNBEATABLE custom mode.slnx`
 - **git 원격:**
   - `origin`: `https://github.com/magjangin/UNBEATABLE-custom-bms.git`
   - `local`: `H:\local-repos\UNBEATABLE custom mode.git`
 - **최근 커밋 (`main`):**
-  - `f4a7e6d` Merge chore/audit-perf-docs
-  - `662e3ed` perf: 시작 시 파일 복사 생략, 파서 견고화, 문서 보강
-  - `2f157c1` docs: 프로젝트 인수인계 문서(AGENTS.md, CLAUDE.md) 추가
-  - `30e54c3` Add GitHub Sponsors funding configuration
-  - `9b16d63` feat: Derive chart difficulty from BMS filename, convert every chart
+  - `88d506b` Merge audit/v0.2.21
+  - `ffea6d4` fix: 캐시된 차트가 지정한 cover.png가 삭제되던 문제 수정 (v0.2.21)
+  - `b4674c8` Merge audit/v0.2.20
+  - `295dff9` docs: sync AGENTS.md, README.md, and docs/handover/* for v0.2.20 release
+  - `0970f61` Merge audit/v0.2.19
 - **관련 문서:** [README.md](../../README.md), [CHANGELOG.md](../../CHANGELOG.md)
 
 ## 2. 게임 버전 및 고정 여부
@@ -35,8 +35,8 @@
   - 참조 어셈블리: `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`
 - **프로젝트 타깃 및 구성:**
   - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
-  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.21</Version>`, `ModMetadata.cs` 포함 6개 코어 파일 링크)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 7개를 링크하여 55개 테스트 직접 검증)
+  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.2.22</Version>`, `ModMetadata.cs` 포함 6개 코어 파일 링크)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 7개를 링크하여 63개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"

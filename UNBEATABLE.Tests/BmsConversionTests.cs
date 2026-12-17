@@ -739,4 +739,40 @@ public sealed class BmsConversionTests : IDisposable
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void HwaCacheStore_PreservesStageCoverFileAndSupportsLegacyFiveFieldLines()
+    {
+        string dir = Path.Combine(_tempDir, "CacheStageCover");
+        Directory.CreateDirectory(dir);
+
+        var entries = new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "hwa4.bms", BmsLength = 100, BmsLastWriteUtcTicks = 123L, AudioFileName = "music.ogg", StageCoverFile = "art.png" },
+            new HwaCacheEntry { Difficulty = "Normal", BmsName = "hwa3.bms", BmsLength = 200, BmsLastWriteUtcTicks = 456L, AudioFileName = "music.ogg", StageCoverFile = "" }
+        };
+
+        HwaCacheStore.Save(dir, "v0.2.22", entries);
+        var loaded = HwaCacheStore.Load(dir, "v0.2.22");
+        Assert.Equal("art.png", loaded["Hard"].StageCoverFile);
+        Assert.Equal("", loaded["Normal"].StageCoverFile);
+
+        // Legacy 5-field lines remain readable.
+        File.AppendAllText(Path.Combine(dir, HwaCacheStore.CacheFileName), "\r\nEasy|hwa2.bms|50|789|music.ogg\r\n");
+        var withLegacy = HwaCacheStore.Load(dir, "v0.2.22");
+        Assert.Equal(3, withLegacy.Count);
+        Assert.Equal("", withLegacy["Easy"].StageCoverFile);
+    }
+
+    [Theory]
+    [InlineData("art.png", "art.png")]
+    [InlineData(" \"cover art.PNG\" ", "cover art.PNG")]
+    [InlineData("cover.jpg", null)]
+    [InlineData("../evil.png", null)]
+    [InlineData("sub/art.png", null)]
+    [InlineData("", null)]
+    public void ResolveStageCoverFileName_ValidatesPngAndRejectsTraversal(string input, string expected)
+    {
+        Assert.Equal(expected, ChartConversion.ResolveStageCoverFileName(input));
+    }
 }
