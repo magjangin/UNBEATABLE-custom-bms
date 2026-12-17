@@ -358,6 +358,39 @@ public static class ChartConversion
         return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
     }
 
+    /// <summary>
+    /// Returns the first existing .png named by a chart's #STAGEFILE, in the order the charts are given,
+    /// or null when none of them names one. An unreadable chart is skipped.
+    /// </summary>
+    public static string FindStageCover(string songDir, IEnumerable<string> bmsPaths)
+    {
+        foreach (var bmsPath in bmsPaths)
+        {
+            string stageFile;
+            try
+            {
+                stageFile = BmsParser.Parse(bmsPath).StageFile;
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            string trimmed = (stageFile ?? string.Empty).Trim().Trim('"', '\'').Trim();
+            if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!IsValidSongFolderName(trimmed)) continue;
+
+            string candidate = Path.Combine(songDir, trimmed);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
+
     public static string StripHoldEndSuffix(string name)
     {
         if (name.EndsWith(" end", StringComparison.OrdinalIgnoreCase))

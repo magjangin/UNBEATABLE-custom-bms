@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.2.20`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 55개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.2.21`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 56개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-16`):** 디스크·`ilspycmd`·xUnit 55개 단위 테스트·3개 프로젝트 경고 0개 클린 리빌드 실측 완료, `v0.2.20` 인게임 실기 재검증은 미확인.
+- **검증 상태 (`2026-12-17`):** 디스크·`ilspycmd`·xUnit 56개 단위 테스트·3개 프로젝트 경고 0개 클린 리빌드 실측 완료, `v0.2.21` 인게임 실기 재검증은 미확인.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 
