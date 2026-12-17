@@ -38,12 +38,22 @@ public static class HwaSongLoader
 
         var sw = Stopwatch.StartNew();
         string hwaRoot = Path.Combine(gameRoot, "hwa");
-        Directory.CreateDirectory(hwaRoot);
-
         string customSongsRoot = Path.Combine(persistentData, "CustomSongs");
-        Directory.CreateDirectory(customSongsRoot);
+        string[] songDirs;
+        try
+        {
+            Directory.CreateDirectory(hwaRoot);
+            Directory.CreateDirectory(customSongsRoot);
+            songDirs = Directory.GetDirectories(hwaRoot);
+        }
+        catch (Exception ex)
+        {
+            // Runs inside OnInitializeMelon: an unwritable or missing folder must surface as one clear log
+            // line instead of an unhandled exception out of the mod's initializer.
+            logger.Error($"HwaSongLoader: cannot prepare '{hwaRoot}' or '{customSongsRoot}' ({ex.Message}) - skipping conversion.");
+            return;
+        }
 
-        string[] songDirs = Directory.GetDirectories(hwaRoot);
         var stats = new ConversionStats { SongFolders = songDirs.Length };
 
         foreach (var songDir in songDirs)
@@ -109,12 +119,17 @@ public static class HwaSongLoader
         var claimed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var claimedOrder = new List<string>(bmsPaths.Count);
 
+        // Difficulties whose BMS failed to convert this run (exception or 0 notes). Their previously
+        // exported .txt is kept so one broken edit does not delete a chart that used to work.
+        var preserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var bmsPath in bmsPaths)
         {
             string bmsName = Path.GetFileName(bmsPath);
+            string difficulty = null;
             try
             {
-                string difficulty = ChartConversion.ResolveDifficulty(bmsPath, songName, logger.Warning);
+                difficulty = ChartConversion.ResolveDifficulty(bmsPath, songName, logger.Warning);
                 if (claimed.TryGetValue(difficulty, out var owner))
                 {
                     logger.Warning($"'{songName}': '{bmsName}' also resolves to {difficulty}, already taken by '{owner}' - skipped. Give it a different difficulty name or trailing number (1-{ChartConversion.SelectableDifficulties.Length}).");
@@ -145,6 +160,7 @@ public static class HwaSongLoader
                 if (notes.Count == 0)
                 {
                     logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (cell width detected: {chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
+                    preserved.Add(difficulty);
                     continue;
                 }
 
@@ -171,6 +187,8 @@ public static class HwaSongLoader
             catch (Exception ex)
             {
                 stats.FailedCharts++;
+                if (difficulty != null && !claimed.ContainsKey(difficulty))
+                    preserved.Add(difficulty);
                 logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
             }
         }
@@ -216,7 +234,7 @@ public static class HwaSongLoader
             HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, nextCache.Values);
         }
 
-        PruneStaleCharts(existingOutFiles, songName, claimed.Keys, logger);
+        PruneStaleCharts(existingOutFiles, songName, claimed.Keys.Concat(preserved), logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
@@ -271,18 +289,14 @@ public static class HwaSongLoader
     /// <summary>
     /// LoadCustoms() parses every *.txt in the song folder, so a chart left behind by an earlier
     /// run (under a difficulty that no longer has a BMS) would keep showing up as a phantom
-    /// entry. Only runs once at least one chart converted, so a bad run never wipes a good one.
+    /// entry. Only runs once at least one chart converted, and difficulties whose BMS failed this run
+    /// are passed in as live too, so a bad run never wipes a good one.
     /// </summary>
     private static void PruneStaleCharts(string[] existingOutFiles, string songName, IEnumerable<string> liveDifficulties, MelonLogger.Instance logger)
     {
-        var keep = new HashSet<string>(liveDifficulties.Select(d => d + ".txt"), StringComparer.OrdinalIgnoreCase);
-        foreach (var path in existingOutFiles)
+        foreach (var path in ChartConversion.SelectStaleChartFiles(existingOutFiles, liveDifficulties))
         {
-            if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
-
             string txtName = Path.GetFileName(path);
-            if (keep.Contains(txtName)) continue;
-
             if (TryDeleteFile(path, songName, $"stale '{txtName}'", logger))
                 logger.Msg($"'{songName}': removed stale '{txtName}' - no BMS in the hwa folder maps to that difficulty any more.");
         }

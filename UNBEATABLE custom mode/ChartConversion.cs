@@ -104,7 +104,9 @@ public static class ChartConversion
         }
 
         int digitStart = stem.Length;
-        while (digitStart > 0 && char.IsDigit(stem[digitStart - 1]))
+        // ASCII only: char.IsDigit also accepts full-width/other Unicode digits that int.TryParse
+        // then rejects, which turned "hwa\uFF14.bms" into a misleading "no trailing number" warning.
+        while (digitStart > 0 && stem[digitStart - 1] >= '0' && stem[digitStart - 1] <= '9')
         {
             digitStart--;
         }
@@ -404,6 +406,29 @@ public static class ChartConversion
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns the exported "&lt;difficulty&gt;.txt" files in <paramref name="existingOutFiles"/> that no
+    /// live difficulty owns any more. Non-.txt files (audio, cover, .hwa-cache) are never returned.
+    /// </summary>
+    public static List<string> SelectStaleChartFiles(IEnumerable<string> existingOutFiles, IEnumerable<string> liveDifficulties)
+    {
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var difficulty in liveDifficulties)
+        {
+            if (!string.IsNullOrEmpty(difficulty))
+                keep.Add(difficulty + ".txt");
+        }
+
+        var stale = new List<string>();
+        foreach (var path in existingOutFiles)
+        {
+            if (string.IsNullOrEmpty(path) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!keep.Contains(Path.GetFileName(path)))
+                stale.Add(path);
+        }
+        return stale;
     }
 
     public static string StripHoldEndSuffix(string name)
