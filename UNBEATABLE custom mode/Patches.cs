@@ -1,11 +1,9 @@
 using System;
-using System.Collections.Generic;
+using System.Collections;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using Arcade.UI.SongSelect;
 using HarmonyLib;
-using Rhythm;
 using UnityEngine;
 
 namespace UnbeatableCustomMode;
@@ -15,8 +13,10 @@ namespace UnbeatableCustomMode;
 /// game was launched with "-customsongs" (or in the editor). Setting that flag in a Prefix
 /// lets Awake() itself append customCategory and call LoadDatabase() + RefreshSongList(true)
 /// in a single pass without a duplicate reload.
-/// Uses HarmonyPrepare + TargetMethod + cached FieldInfo reflection so game updates that rename
-/// private members degrade gracefully with a diagnostic warning instead of crashing PatchAll().
+/// Uses HarmonyPrepare + TargetMethod + cached FieldInfo/PropertyInfo reflection so game updates that
+/// rename members degrade gracefully with a diagnostic warning instead of crashing PatchAll(). Instance
+/// and SelectableCategories are also read by reflection (not compiled member references), because a
+/// MissingMethodException thrown while JIT-compiling a Prefix/Postfix would escape into Awake() itself.
 /// </summary>
 [HarmonyPatch]
 public static class ForceLoadCustomSongsPatch
@@ -42,8 +42,13 @@ public static class ForceLoadCustomSongsPatch
 
     private static readonly PropertyInfo SelectableCategoriesProperty =
         typeof(ArcadeSongDatabase).GetProperty(
-            nameof(ArcadeSongDatabase.SelectableCategories),
+            "SelectableCategories",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+    private static readonly PropertyInfo InstanceProperty =
+        typeof(ArcadeSongDatabase).GetProperty(
+            "Instance",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
     [HarmonyPrepare]
     public static bool Prepare()
@@ -63,7 +68,7 @@ public static class ForceLoadCustomSongsPatch
         }
 
         UnbeatableModEntry.Log?.Msg(
-            $"ForceLoadCustomSongsPatch bound (game={Application.version}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}).");
+            $"ForceLoadCustomSongsPatch bound (game={Application.version}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
 
         return true;
     }
@@ -74,7 +79,8 @@ public static class ForceLoadCustomSongsPatch
     public static void Prefix(ArcadeSongDatabase __instance)
     {
         if (__instance == null || __instance.gameObject == null) return;
-        if (ArcadeSongDatabase.Instance != null && ArcadeSongDatabase.Instance != __instance) return;
+        object current = GetSingleton();
+        if (current != null && !ReferenceEquals(current, __instance)) return;
 
         try
         {
@@ -91,33 +97,51 @@ public static class ForceLoadCustomSongsPatch
     public static void Postfix(ArcadeSongDatabase __instance)
     {
         if (__instance == null || __instance.gameObject == null) return;
-        if (ArcadeSongDatabase.Instance != __instance) return;
 
         try
         {
+            // Only the surviving singleton is checked; a duplicate Awake() destroys itself.
+            if (InstanceProperty != null && !ReferenceEquals(GetSingleton(), __instance)) return;
+
             if (LoadCustomSongsField == null || LoadCustomSongsField.GetValue(__instance) is not bool loadCustom || !loadCustom)
                 return;
 
             if (CustomCategoryField == null || SelectableCategoriesProperty == null) return;
-            if (CustomCategoryField.GetValue(null) is not BeatmapIndex.Category customCategory) return;
+            object customCategory = CustomCategoryField.GetValue(null);
+            if (customCategory == null) return;
 
-            var existing = __instance.SelectableCategories;
-            if (existing == null || existing.Contains(customCategory)) return;
+            if (SelectableCategoriesProperty.GetValue(__instance) is not IList existing || existing.Contains(customCategory))
+                return;
 
             if (SelectableCategoriesProperty.CanWrite)
             {
-                var categories = existing.ToList();
+                // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
+                var categories = (IList)Activator.CreateInstance(existing.GetType());
+                foreach (var category in existing)
+                    categories.Add(category);
                 categories.Add(customCategory);
                 SelectableCategoriesProperty.SetValue(__instance, categories);
             }
-            else if (existing is IList<BeatmapIndex.Category> mutableList && !mutableList.IsReadOnly)
+            else if (!existing.IsReadOnly && !existing.IsFixedSize)
             {
-                mutableList.Add(customCategory);
+                existing.Add(customCategory);
             }
         }
         catch (Exception ex)
         {
             UnbeatableModEntry.Log?.Warning($"Failed to verify customCategory in SelectableCategories: {ex.Message}");
+        }
+    }
+
+    private static object GetSingleton()
+    {
+        try
+        {
+            return InstanceProperty?.GetValue(null);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

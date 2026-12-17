@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed (풀코스 1회차)
+- `HwaSongLoader.cs` / `ChartConversion.cs`: A BMS that throws or converts to 0 notes no longer deletes the `<difficulty>.txt` it exported on an earlier run when another chart in the same folder still converts. Stale-chart selection moved to the pure, tested `ChartConversion.SelectStaleChartFiles`.
+- `HwaSongLoader.cs`: Failure to create `hwa/` or `CustomSongs/` (or to list `hwa/`) is now logged once and skips conversion instead of throwing out of `OnInitializeMelon`.
+- `ChartConversion.ResolveDifficulty`: The trailing-number scan only accepts ASCII digits, so full-width/other Unicode digits fall through to the correct "no trailing number" warning.
+
+### Changed (풀코스 1회차)
+- `Patches.cs`: `ArcadeSongDatabase.Instance` and `SelectableCategories` are read through cached reflection, and the category list is handled as a non-generic `IList`, so a renamed member or category type cannot throw a JIT `MissingMethodException`/`TypeLoadException` out of the patched `Awake()`.
+- `BmsParser.cs`: Measure-line channel keys `00`-`99` are interned in a static table instead of allocating a 2-char substring per line.
+- `UNBEATABLE.Tests`: 4 new cases (stale-chart selection, non-ASCII trailing digits, interned channel keys) - 67 tests.
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed
