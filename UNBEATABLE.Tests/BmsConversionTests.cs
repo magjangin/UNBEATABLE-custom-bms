@@ -716,4 +716,27 @@ public sealed class BmsConversionTests : IDisposable
         Assert.True(File.Exists(Path.Combine(outDir, "Hard.txt")));
         Assert.True(sw.ElapsedMilliseconds < 2000, $"Expected < 2000ms, took {sw.ElapsedMilliseconds}ms");
     }
+
+    [Fact]
+    public void FindStageCover_ConsultsEveryChartNotOnlyTheFirst()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "ub-stage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string plain = Path.Combine(dir, "a Easy.bms");
+            string covered = Path.Combine(dir, "b Hard.bms");
+            File.WriteAllText(plain, "#BPM 120");
+            File.WriteAllText(covered, "#STAGEFILE art.png");
+            string art = Path.Combine(dir, "art.png");
+            File.WriteAllBytes(art, new byte[] { 1 });
+
+            Assert.Equal(art, ChartConversion.FindStageCover(dir, new[] { plain, covered }));
+            Assert.Null(ChartConversion.FindStageCover(dir, new[] { plain }));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

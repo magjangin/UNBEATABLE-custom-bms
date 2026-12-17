@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.21] - 2026-12-17
+
+### Fixed
+- Multi-difficulty songs could lose `cover.png`: when only charts without `#STAGEFILE` were re-converted, the cover named by a cached chart was deleted as stale. All BMS files in the song folder are now consulted (`ChartConversion.FindStageCover`).
+
+### Verification
+- 56 unit tests pass; mod, CLI and test projects rebuild with no warnings. Not run in game.
+
 ## [0.2.20] - 2026-12-16
 
 ### Changed
