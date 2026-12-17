@@ -1,6 +1,6 @@
 # 실패 이력 · 미확인 검증 항목 · 다음 작업자 안내
 
-> 이 문서의 기준 시점(`2026-12-17`, `v0.3.0`)에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다.
+> 이 문서의 기준 시점(`2026-12-17`, `v0.4.0`)에 게임 프로세스를 띄운 인게임 재검증은 하지 않았다.
 > **"실측"** 표시는 디스크/`ilspycmd`/단위 테스트에서 직접 확인한 값, **"미확인"**은 실기 실행에서 확인할 항목이다.
 
 ## 1. 시도했다가 실패한 것들 (Dead Ends)
@@ -8,10 +8,12 @@
 - **CLI와 모드 코어 공유 구조 유지:** `BmsToUnbeatable/`(CLI, `net10.0`)은 `UNBEATABLE custom mode/`(모드, `net472`)의 순수 C# 코어 5개(`BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter`)를 링크하므로 코어 수정 시 양쪽에 자동 반영된다. 단, `net472` 미지원 API 사용 금지 규칙을 항상 지켜야 한다.
 - **`net472` 미지원 API:** `net472` 모드 프로젝트에서는 `double.IsFinite`와 `string.Create`를 사용할 수 없으므로 `!double.IsNaN && !double.IsInfinity` 및 `string.Format(CultureInfo.InvariantCulture, ...)`를 사용한다.
 - **`CustomSongs` 내 `.txt` 부가 파일 금지:** `CustomSongs/<곡>/` 폴더 안에 `.txt` 확장자로 부가 파일을 두면 `ArcadeSongDatabase.LoadCustoms()`가 비트맵으로 읽으려다 실패하므로 메타데이터/캐시는 `.hwa-cache` 같은 비-`.txt` 이름을 써야 한다.
+- **`Log`를 `OnInitializeMelon`에서만 설정 (`v0.2.16`~`v0.3.0`, 풀코스 5회차에 수정):** Harmony `Prepare()`가 `OnInitializeMelon`보다 먼저 실행돼 `Log?.`가 전부 건너뛰어졌다. 그래서 `v0.2.16`부터 있던 "세션당 1회 시그니처 진단 로그"는 실제로 한 번도 찍히지 않았다. 패치 클래스에서 쓰는 로거는 `OnEarlyInitializeMelon`에서 넣어야 한다.
+- **게임 타입을 `typeof(...)`·패치 매개변수 타입으로 직접 쓰기 (풀코스 5회차에 제거):** 네임스페이스만 옮겨져도 패치 클래스 정적 초기화가 `TypeLoadException`으로 죽어 패치가 통째로 빠진다(변환은 MelonLoader의 타입별 `try/catch` 덕에 계속 됨). 지금은 csproj에서 `Assembly-CSharp` 참조를 빼서 이런 코드가 아예 빌드되지 않는다.
 
 ## 2. 미확인 항목 (인게임 실기 확인 필요)
 
-- `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작
+- `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작 (`v0.4.0`부터 `ForceLoadCustomSongsPatch bound (game=..., type=Arcade.UI.SongSelect.ArcadeSongDatabase, ...)` 로그가 실제로 찍히는지, `object __instance` 패치가 실제로 적용되는지)
 - `.hwa-cache` 캐시 적중/무효화 및 `#STAGEFILE` `.png` 커버 폴백 동작
 - `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 리플렉션 토글의 실제 게임 실행(인게임) 확인
 - 풀코스 3회차 고아 곡 정리(`PruneOrphanedSongs`): `hwa/<곡>` 삭제 후 재실행 시 곡 선택 화면에서 사라지는지, 로그 `orphaned song(s) removed` 수치
