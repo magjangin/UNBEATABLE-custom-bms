@@ -27,12 +27,18 @@ public class UnbeatableModEntry : MelonMod
             "Unlock All",
             "Automatically unlock all loaded base/deluxe songs, difficulties, palettes, and rhythm scenes.");
 
+        var pruneOrphansEntry = prefs.CreateEntry(
+            "PruneOrphanedSongs",
+            true,
+            "Prune Orphaned Songs",
+            "Remove converted songs from CustomSongs when their hwa/<song> source folder has been deleted. Only folders this mod created (with a .hwa-cache file) are affected.");
+
         if (unlockAllEntry.Value)
         {
             TryEnableUnlockAll(LoggerInstance);
         }
 
-        HwaSongLoader.ConvertAll(LoggerInstance);
+        HwaSongLoader.ConvertAll(LoggerInstance, pruneOrphansEntry.Value);
     }
 
     /// <summary>

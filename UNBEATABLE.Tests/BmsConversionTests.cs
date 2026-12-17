@@ -720,24 +720,162 @@ public sealed class BmsConversionTests : IDisposable
     [Fact]
     public void FindStageCover_ConsultsEveryChartNotOnlyTheFirst()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "ub-stage-" + Guid.NewGuid().ToString("N"));
+        string dir = Path.Combine(_tempDir, "StageCover");
         Directory.CreateDirectory(dir);
-        try
-        {
-            string plain = Path.Combine(dir, "a Easy.bms");
-            string covered = Path.Combine(dir, "b Hard.bms");
-            File.WriteAllText(plain, "#BPM 120");
-            File.WriteAllText(covered, "#STAGEFILE art.png");
-            string art = Path.Combine(dir, "art.png");
-            File.WriteAllBytes(art, new byte[] { 1 });
+        string art = Path.Combine(dir, "art.png");
+        File.WriteAllBytes(art, new byte[] { 1 });
 
-            Assert.Equal(art, ChartConversion.FindStageCover(dir, new[] { plain, covered }));
-            Assert.Null(ChartConversion.FindStageCover(dir, new[] { plain }));
-        }
-        finally
+        // Cached StageCoverFile values in chart order: a chart without #STAGEFILE, then one with it.
+        Assert.Equal(art, ChartConversion.FindStageCover(dir, new[] { "", null, "missing.png", "art.png" }));
+        Assert.Null(ChartConversion.FindStageCover(dir, new[] { "", "missing.png" }));
+    }
+
+    [Fact]
+    public void FindStageCover_RevalidatesHandEditedCacheNamesAgainstTraversal()
+    {
+        string songDir = Path.Combine(_tempDir, "hwa", "Song");
+        Directory.CreateDirectory(songDir);
+        File.WriteAllBytes(Path.Combine(_tempDir, "hwa", "outside.png"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(songDir, "notes.txt"), new byte[] { 1 });
+
+        Assert.Null(ChartConversion.FindStageCover(songDir, new[] { "..\\outside.png", "../outside.png", "notes.txt" }));
+    }
+
+    [Fact]
+    public void IsValidUtf8_AgreesWithStrictDecoderOnEdgeCasesAndRandomBytes()
+    {
+        var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        bool StrictAccepts(byte[] b)
         {
-            Directory.Delete(dir, recursive: true);
+            try { strict.GetString(b); return true; }
+            catch (DecoderFallbackException) { return false; }
         }
+
+        var cases = new List<byte[]>
+        {
+            Array.Empty<byte>(),
+            Encoding.UTF8.GetBytes("#TITLE 안녕 桜 😀"),
+            new byte[] { 0xC0, 0xAF },             // overlong '/'
+            new byte[] { 0xE0, 0x80, 0xAF },       // overlong 3-byte
+            new byte[] { 0xED, 0xA0, 0x80 },       // UTF-16 surrogate
+            new byte[] { 0xF4, 0x90, 0x80, 0x80 }, // above U+10FFFF
+            new byte[] { 0xF5, 0x80, 0x80, 0x80 },
+            new byte[] { 0xE3, 0x81 },             // truncated
+            new byte[] { 0x80 },                   // stray continuation
+            new byte[] { 0xEF, 0xBF, 0xBF },       // U+FFFF (valid scalar)
+            new byte[] { 0xF4, 0x8F, 0xBF, 0xBF }, // U+10FFFF
+            Encoding.GetEncoding("shift_jis").GetBytes("#TITLE 桜の季節"),
+        };
+
+        var rng = new Random(20261217);
+        for (int n = 0; n < 5000; n++)
+        {
+            var bytes = new byte[rng.Next(1, 7)];
+            for (int i = 0; i < bytes.Length; i++)
+                bytes[i] = (byte)(rng.Next(4) == 0 ? rng.Next(0x80) : rng.Next(0x80, 0x100));
+            cases.Add(bytes);
+        }
+
+        foreach (var bytes in cases)
+            Assert.True(StrictAccepts(bytes) == BmsParser.IsValidUtf8(bytes), BitConverter.ToString(bytes));
+    }
+
+    [Fact]
+    public void SelectOrphanedSongFolders_OnlyReturnsModCreatedFoldersWithoutLiveSource()
+    {
+        string root = Path.Combine(_tempDir, "CustomSongs");
+        string live = Path.Combine(root, "Live Song");
+        string orphan = Path.Combine(root, "Gone Song");
+        string native = Path.Combine(root, "Native Song");
+        foreach (var dir in new[] { live, orphan, native })
+            Directory.CreateDirectory(dir);
+
+        var entry = new[] { new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" } };
+        HwaCacheStore.Save(live, "v0", entry);
+        HwaCacheStore.Save(orphan, "v0", entry);
+        File.WriteAllText(Path.Combine(native, "Hard.txt"), "osu file format v14");
+
+        // Folder-name match is case-insensitive like the Windows file system.
+        var orphans = HwaCacheStore.SelectOrphanedSongFolders(Directory.GetDirectories(root), new[] { "live song", null, "" });
+
+        Assert.Equal(new[] { orphan }, orphans);
+    }
+
+    [Fact]
+    public void GetOwnedFileNames_ListsOnlyPlainModWrittenNamesWithCacheLast()
+    {
+        string dir = Path.Combine(_tempDir, "Owned");
+        Directory.CreateDirectory(dir);
+        Assert.Empty(HwaCacheStore.GetOwnedFileNames(dir));
+
+        // Older format version and hand-edited lines: traversal / non-audio names must not be listed.
+        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[]
+        {
+            "#version=v0.1.0",
+            "Hard|a.bms|1|1|music.ogg|",
+            "Easy|b.bms|1|1|..\\..\\save.dat|",
+            "..\\x|c.bms|1|1|notes.doc|",
+        });
+
+        var owned = HwaCacheStore.GetOwnedFileNames(dir);
+
+        Assert.Contains("Hard.txt", owned);
+        Assert.Contains("Easy.txt", owned);
+        Assert.Contains("music.ogg", owned);
+        Assert.Contains("cover.png", owned);
+        Assert.DoesNotContain(owned, n => n.Contains("..") || n.Contains('\\') || n.Contains('/'));
+        Assert.DoesNotContain("notes.doc", owned);
+        Assert.Equal(HwaCacheStore.CacheFileName, owned[owned.Count - 1]);
+    }
+
+    [Fact]
+    public void DeleteOwnedFiles_KeepsUserFilesAndFolderButRemovesEmptyFolder()
+    {
+        var entry = new[] { new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" } };
+
+        string withUserFile = Path.Combine(_tempDir, "WithUserFile");
+        Directory.CreateDirectory(withUserFile);
+        HwaCacheStore.Save(withUserFile, "v0", entry);
+        foreach (var name in new[] { "Hard.txt", "music.ogg", "cover.png", "my notes.md" })
+            File.WriteAllText(Path.Combine(withUserFile, name), "x");
+
+        Assert.True(HwaCacheStore.DeleteOwnedFiles(withUserFile));
+        Assert.Equal(new[] { "my notes.md" }, Directory.GetFiles(withUserFile).Select(Path.GetFileName));
+
+        string onlyOwned = Path.Combine(_tempDir, "OnlyOwned");
+        Directory.CreateDirectory(onlyOwned);
+        HwaCacheStore.Save(onlyOwned, "v0", entry);
+        File.WriteAllText(Path.Combine(onlyOwned, "Hard.txt"), "x");
+
+        Assert.True(HwaCacheStore.DeleteOwnedFiles(onlyOwned));
+        Assert.False(Directory.Exists(onlyOwned));
+
+        string notOurs = Path.Combine(_tempDir, "NotOurs");
+        Directory.CreateDirectory(notOurs);
+        File.WriteAllText(Path.Combine(notOurs, "Hard.txt"), "x");
+        Assert.False(HwaCacheStore.DeleteOwnedFiles(notOurs));
+        Assert.True(File.Exists(Path.Combine(notOurs, "Hard.txt")));
+    }
+
+    [Fact]
+    public void DeleteOwnedFiles_KeepsCacheWhenAnOwnedFileIsLockedSoItRetriesNextLaunch()
+    {
+        string dir = Path.Combine(_tempDir, "Locked");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, "v0", new[] { new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" } });
+        string chart = Path.Combine(dir, "Hard.txt");
+        File.WriteAllText(chart, "x");
+
+        var failures = new List<string>();
+        using (new FileStream(chart, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(HwaCacheStore.DeleteOwnedFiles(dir, (path, _) => failures.Add(Path.GetFileName(path))));
+        }
+
+        Assert.Equal(new[] { "Hard.txt" }, failures);
+        Assert.True(HwaCacheStore.IsConvertedSongFolder(dir));
+        Assert.True(HwaCacheStore.DeleteOwnedFiles(dir));
+        Assert.False(Directory.Exists(dir));
     }
 
     [Fact]

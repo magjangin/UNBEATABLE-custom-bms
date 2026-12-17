@@ -24,9 +24,10 @@ public static class HwaSongLoader
         public int ConvertedCharts;
         public int CachedCharts;
         public int FailedCharts;
+        public int RemovedSongs;
     }
 
-    public static void ConvertAll(MelonLogger.Instance logger)
+    public static void ConvertAll(MelonLogger.Instance logger, bool pruneOrphanedSongs = true)
     {
         string gameRoot = MelonEnvironment.GameRootDirectory;
         string persistentData = Application.persistentDataPath;
@@ -40,8 +41,12 @@ public static class HwaSongLoader
         string hwaRoot = Path.Combine(gameRoot, "hwa");
         string customSongsRoot = Path.Combine(persistentData, "CustomSongs");
         string[] songDirs;
+        bool hwaRootExisted;
         try
         {
+            // A missing hwa/ means a fresh or different install sharing the same persistentDataPath
+            // (e.g. a second, downgraded copy of the game): none of the converted songs came from it.
+            hwaRootExisted = Directory.Exists(hwaRoot);
             Directory.CreateDirectory(hwaRoot);
             Directory.CreateDirectory(customSongsRoot);
             songDirs = Directory.GetDirectories(hwaRoot);
@@ -69,8 +74,48 @@ public static class HwaSongLoader
             }
         }
 
+        if (pruneOrphanedSongs && hwaRootExisted)
+        {
+            try
+            {
+                PruneOrphanedSongs(customSongsRoot, songDirs, stats, logger);
+            }
+            catch (Exception ex)
+            {
+                logger.Warning($"HwaSongLoader: orphaned-song cleanup failed ({ex.Message}) - continuing.");
+            }
+        }
+
         sw.Stop();
-        logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed) in {sw.ElapsedMilliseconds}ms.");
+        logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed, {stats.RemovedSongs} orphaned song(s) removed) in {sw.ElapsedMilliseconds}ms.");
+    }
+
+    /// <summary>
+    /// A CustomSongs/&lt;song&gt;/ folder this mod created (it holds ".hwa-cache") whose hwa/&lt;song&gt;/ source
+    /// is gone would otherwise stay in song select forever. Only the files the mod itself wrote are
+    /// removed (HwaCacheStore.DeleteOwnedFiles); the folder is deleted only if nothing else is left.
+    /// Folders without ".hwa-cache" (native custom songs, -customsongs users) are never touched.
+    /// Everything removed is a regenerable copy of hwa/&lt;song&gt;/.
+    /// </summary>
+    private static void PruneOrphanedSongs(string customSongsRoot, string[] songDirs, ConversionStats stats, MelonLogger.Instance logger)
+    {
+        var orphans = HwaCacheStore.SelectOrphanedSongFolders(
+            Directory.GetDirectories(customSongsRoot),
+            songDirs.Select(Path.GetFileName));
+
+        foreach (var outDir in orphans)
+        {
+            string songName = Path.GetFileName(outDir);
+            bool removed = HwaCacheStore.DeleteOwnedFiles(
+                outDir,
+                (path, ex) => logger.Warning($"'{songName}': could not remove orphaned '{Path.GetFileName(path)}' ({ex.Message}) - will retry next launch."));
+
+            if (removed)
+            {
+                stats.RemovedSongs++;
+                logger.Msg($"'{songName}': removed converted song - its 'hwa/{songName}' source folder no longer exists.");
+            }
+        }
     }
 
     private static void ConvertOne(string songDir, string customSongsRoot, ConversionStats stats, MelonLogger.Instance logger)
@@ -204,19 +249,13 @@ public static class HwaSongLoader
         if (!hasExplicitCover)
         {
             string coverDest = Path.Combine(outDir, "cover.png");
-            string stageCover = null;
+            var stageCoverNames = new List<string>(claimedOrder.Count);
             foreach (string diff in claimedOrder)
             {
-                if (!nextCache.TryGetValue(diff, out var entry) || string.IsNullOrEmpty(entry.StageCoverFile))
-                    continue;
-
-                string candidate = Path.Combine(songDir, entry.StageCoverFile);
-                if (File.Exists(candidate))
-                {
-                    stageCover = candidate;
-                    break;
-                }
+                if (nextCache.TryGetValue(diff, out var entry))
+                    stageCoverNames.Add(entry.StageCoverFile);
             }
+            string stageCover = ChartConversion.FindStageCover(songDir, stageCoverNames);
 
             if (stageCover != null)
             {

@@ -18,9 +18,15 @@
   - `ArcadeSongDatabase.LoadCustoms()`는 폴더 내 모든 `*.txt`를 비트맵으로 파싱한다(`ilspycmd` 실측). 따라서 캐시 파일은 절대 `*.txt` 확장자를 쓰면 안 되며 `.hwa-cache`를 사용한다.
   - BMS 크기/수정 시각/선택 음원 파일명/캐시 버전(`ModMetadata.CacheFormatVersion`) 및 출력 `.txt` 존재가 일치하면 파싱·내보내기를 건너뛰며, 변경이 없는 폴더는 캐시 재쓰기도 생략한다. `.hwa-cache`와 출력 `.txt`는 모두 `.tmp` 원자적 쓰기를 사용한다.
   - 한 곡 폴더에서 일부 BMS가 예외로 실패하거나 0노트로 변환되면, 그 난이도의 이전 `.txt`는 "보존(preserved)" 목록에 넣어 오래된 차트 정리(`ChartConversion.SelectStaleChartFiles`)에서 제외한다. 깨진 편집 한 번으로 예전에 되던 차트가 사라지지 않게 하기 위함이며, 캐시 항목은 남기지 않으므로 다음 실행에서 다시 변환을 시도한다.
-  - `cover.png`가 없을 때 BMS `#STAGEFILE`의 `.png`를 자동 폴백 복사하며, `outDir`은 곡당 1회만 스캔한다.
+  - `cover.png`가 없을 때 BMS `#STAGEFILE`의 `.png`를 자동 폴백 복사하며, `outDir`은 곡당 1회만 스캔한다. 풀코스 3회차부터 폴백 후보는 `.hwa-cache`에 저장된 `StageCoverFile` 이름을 `ChartConversion.FindStageCover`로 넘겨 `ResolveStageCoverFileName`으로 **다시 검증**한다. 캐시는 사람이 고칠 수 있는 텍스트 파일이라 `..\x.png` 같은 값이 들어와도 곡 폴더 밖 파일을 복사하지 않게 하기 위함이다.
+- **고아 곡 정리 (`HwaSongLoader.PruneOrphanedSongs`, `HwaCacheStore.SelectOrphanedSongFolders`/`DeleteOwnedFiles`, 풀코스 3회차):**
+  - `hwa/<곡>`을 지우면 예전에는 `CustomSongs/<곡>`이 곡 선택 화면에 영원히 남았다. 이제 변환이 끝난 뒤 `.hwa-cache`가 있는(= 이 모드가 만든) 폴더 중 살아 있는 `hwa/<곡>` 이름과 맞지 않는 폴더를 정리한다(이름 비교는 대소문자 무시).
+  - 지우는 범위는 모드가 직접 쓰는 사본으로 한정한다: 캐시에 적힌 `<난이도>.txt`·`<난이도>.txt.tmp`, 오디오 확장자(`.ogg/.mp3/.wav`)를 가진 캐시 음원 이름, `cover.png`·`video.mp4`·`video.webm`(게임 `LoadCustoms()`가 읽는 이름, `ilspycmd` 실측), `.hwa-cache.tmp`, `.hwa-cache`. 경로 구분자·`..`이 든 이름은 버린다. 사용자가 넣은 다른 파일은 남기고, 폴더는 비었을 때만 지운다.
+  - `.hwa-cache`는 맨 마지막에, 다른 소유 파일이 모두 지워졌을 때만 지운다. 잠긴 파일 때문에 일부만 지워진 폴더도 다음 실행에서 다시 "모드가 만든 폴더"로 인식해 재시도하게 하기 위함이다.
+  - 실행 전에 `hwa/` 폴더 자체가 없었으면 정리를 건너뛴다. `persistentDataPath`(`LocalLow\D-CELL GAMES\UNBEATABLE`)는 설치 위치와 무관하게 공유되므로, 새로 깐 두 번째 설치본(예: 다운그레이드 사본)이 첫 실행에서 모든 변환 곡을 지우는 일을 막는다. `hwa/`가 서로 다른 곡 목록을 가진 설치본 두 개를 번갈아 쓰면 서로의 곡을 정리하지만, 지워지는 것은 전부 `hwa/<곡>`에서 다시 만들 수 있는 사본이라 다음 실행에서 재변환된다. 끄려면 `MelonPreferences` `PruneOrphanedSongs = false`.
 - **고속 파서·타이밍·익스포터 (`BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `UnbeatableExporter.cs`):**
   - `BmsParser`는 제로-Regex 스캐너와 UTF-8/UTF-16 LE·BE BOM 감지를 사용하고, `BmsChart.MaxMeasure`는 O(1) 캐싱을 유지한다.
+  - BOM 없는 파일은 `BmsParser.IsValidUtf8`(Unicode Table 3-7 바이트 검사, 예외 없음)로 UTF-8 여부를 먼저 판별하고 아니면 Shift-JIS로 디코드한다(풀코스 3회차). 예전처럼 엄격한 `UTF8Encoding`의 `DecoderFallbackException`을 잡는 방식은 Shift-JIS 차트마다 예외 비용을 냈다. Shift-JIS 인코딩 조회는 `Lazy`로 한 번만 하고 실패(null)도 캐시한다. 게임 `UNBEATABLE_Data\Managed`에는 `I18N.CJK.dll`이 없어(실측) Mono에서는 조회가 실패해 UTF-8 대체 문자로 디코드될 가능성이 높다(**미확인**). 노트 종류를 정하는 `#WAV` 이름은 ASCII라 변환에는 영향이 없고 제목·아티스트 표시만 깨질 수 있다.
   - `#WAV` ID 길이에 따라 `CellWidth`(2 또는 3+)가 결정되더라도, 채널 `03`(16진 BPM)은 항상 2자리, `08`/`09`는 각각 `#BPM`/`#STOP` 키 길이(`BpmCellWidth`/`StopCellWidth`)를 사용한다.
   - `BmsTiming`은 평탄 배열 + O(log N) 이진 탐색 `GetTime` 및 `BpmTimeline` 중복 압축을 수행하며, 동일 `Frac`의 BPM-before-STOP 및 `ArrivalTime`/`DepartureTime` 분리를 보장한다.
   - `UnbeatableExporter`는 단일 `StringBuilder` 스트리밍, 무할당 정렬, 메타데이터 개행 새니타이징, `.tmp` 원자적 쓰기를 수행한다.
@@ -38,4 +44,5 @@
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (68개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (74개 테스트)
+- **MelonPreferences (`Main.cs`, 카테고리 `UNBEATABLE_Custom_Mode`):** `UnlockAll`(기본 `true`), `PruneOrphanedSongs`(기본 `true`, 풀코스 3회차)
