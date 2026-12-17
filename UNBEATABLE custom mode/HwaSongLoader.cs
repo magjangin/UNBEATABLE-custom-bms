@@ -98,7 +98,7 @@ public static class HwaSongLoader
         Directory.CreateDirectory(outDir);
 
         string audioFileName = Path.GetFileName(audioPath);
-        CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
+        ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
 
         string[] existingOutFiles = Directory.GetFiles(outDir);
         PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
@@ -220,7 +220,7 @@ public static class HwaSongLoader
 
             if (stageCover != null)
             {
-                CopyIfChanged(stageCover, coverDest);
+                ChartConversion.CopyIfChanged(stageCover, coverDest);
             }
             else if (File.Exists(coverDest))
             {
@@ -243,7 +243,7 @@ public static class HwaSongLoader
         string dest = Path.Combine(outDir, fileName);
         if (File.Exists(src))
         {
-            CopyIfChanged(src, dest);
+            ChartConversion.CopyIfChanged(src, dest);
         }
         else if (File.Exists(dest))
         {
@@ -265,25 +265,6 @@ public static class HwaSongLoader
             if (TryDeleteFile(existing, songName, $"stale audio '{fileName}'", logger))
                 logger.Msg($"'{songName}': removed stale audio '{fileName}' (replaced by '{activeAudioFileName}').");
         }
-    }
-
-    /// <summary>
-    /// Startup-time bottleneck fix: audio/BGA files can be tens of MB and ConvertAll runs on every
-    /// game launch, so skip the copy when the destination already has the same size and mtime.
-    /// File.Copy preserves the source's last-write time, which is what makes the check valid.
-    /// </summary>
-    private static void CopyIfChanged(string src, string dest)
-    {
-        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
-            return;
-
-        if (File.Exists(dest))
-        {
-            var s = new FileInfo(src);
-            var d = new FileInfo(dest);
-            if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc) return;
-        }
-        File.Copy(src, dest, overwrite: true);
     }
 
     /// <summary>

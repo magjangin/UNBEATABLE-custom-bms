@@ -102,7 +102,7 @@ BmsToUnbeatable --help | --version
   - `<songFolderName>`: 생성될 게임 내 커스텀 곡 폴더 이름 (경로 구분자/`..` 불가).
 - **선택 인수:**
   - `--out`: 커스텀 곡 루트 디렉토리를 재지정합니다. (기본값: `%UserProfile%\AppData\LocalLow\D-CELL GAMES\UNBEATABLE\CustomSongs`)
-  - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`/`Expert`, `Star`, 또는 파일명 자동 추론 `auto`)
+  - `--difficulty`: 변환 시 난이도 이름을 설정합니다. (`Beginner`, `Easy`, `Normal`, `Hard`, `UNBEATABLE`/`Expert`, `Star`, 또는 파일명 자동 추론 `auto`. 목록 밖 이름은 경고 후 그대로 쓰되, 경로 구분자·파일명 금지 문자가 들어가면 거부합니다.)
   - `--creator`: 커스터마이저 이름을 설정합니다. (지정하지 않을 경우 BMS의 Artist가 적용됨)
 
 ---
