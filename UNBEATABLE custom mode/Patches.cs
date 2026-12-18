@@ -130,7 +130,7 @@ public static class ForceLoadCustomSongsPatch
             if (SelectableCategoriesProperty.GetValue(__instance) is not IList existing || existing.Contains(customCategory))
                 return;
 
-            if (SelectableCategoriesProperty.CanWrite)
+            if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
             {
                 // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
                 var categories = (IList)Activator.CreateInstance(existing.GetType());

@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 75개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.1`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 75개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-17`, 풀코스 5회차 · `v0.4.0`):** Build ID `27282936` 재대조·`ilspycmd`로 `ArcadeSongDatabase`(`Awake`/`LoadCustoms`/`Instance`)·`BeatmapIndex.Song.AddBeatmapToCustomSong`·HarmonyX `2.10.2` `__instance` 처리 확인·xUnit 75개 단위 테스트·3개 프로젝트 경고 0개 빌드·모드 DLL에 `Assembly-CSharp` 참조 없음 실측 완료, 인게임 실기 재검증은 미확인.
+- **검증 상태 (`2026-12-18`, 풀코스 6회차 · `v0.4.1`):** Build ID `27282936` 재대조·`ilspycmd`로 `ArcadeSongDatabase`·`MainProgressionContainer`·`BeatmapIndex` 전수 대조·리플렉션 내성 보강(`TryEnableUnlockAll` `IsInitOnly`/`IsLiteral`, `ResolveGameType` null 방어, `Postfix` 기본 생성자 확인)·xUnit 75개 단위 테스트·3개 프로젝트 경고 0개 빌드 완료, 인게임 실기 재검증은 미확인.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 
