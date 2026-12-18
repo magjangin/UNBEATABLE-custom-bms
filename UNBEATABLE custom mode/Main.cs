@@ -72,7 +72,7 @@ public class UnbeatableModEntry : MelonMod
             foreach (string name in UnlockAllMemberCandidates)
             {
                 FieldInfo field = progressionType.GetField(name, flags);
-                if (field != null && field.FieldType == typeof(bool))
+                if (field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral)
                 {
                     field.SetValue(null, true);
                     return;
@@ -118,6 +118,8 @@ public class UnbeatableModEntry : MelonMod
             {
                 types = ex.Types;
             }
+
+            if (types == null) continue;
 
             foreach (Type candidate in types)
             {

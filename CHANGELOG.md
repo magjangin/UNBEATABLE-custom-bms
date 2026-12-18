@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+Patch bump: reflection-fallback hardening after re-auditing `Assembly-CSharp.dll` (Steam Build ID `27282936`).
+
+### Fixed
+- `Main.cs`: `TryEnableUnlockAll` now skips `readonly`/`const` (`IsInitOnly`/`IsLiteral`) fields before calling `SetValue`, so a future update turning `unlockAll` read-only falls through to other candidates/properties cleanly instead of throwing `FieldAccessException`.
+- `Main.cs`: `ResolveGameType` guards against a null `ReflectionTypeLoadException.Types` array.
+- `Patches.cs`: `ForceLoadCustomSongsPatch.Postfix` checks for a parameterless constructor before calling `Activator.CreateInstance(existing.GetType())`, so a mutable `IList` without one falls back to `existing.Add(customCategory)` instead of throwing `MissingMethodException`.
+
+### Changed
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.1`.
+
+### Verification
+- `ilspycmd` re-verified `Arcade.UI.SongSelect.ArcadeSongDatabase`, `Arcade.Progression.MainProgressionContainer`, and `Rhythm.BeatmapIndex` against Build ID `27282936`. 75 unit tests pass; mod (`MSBuild` Release), CLI, and test projects rebuild with 0 warnings. Not run in game.
+
 ## [0.4.0] - 2026-12-17
 
 Minor bump: round 3 added a feature (orphaned-song cleanup with the new `PruneOrphanedSongs` preference). Covers full-course rounds 1-5.
