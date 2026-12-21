@@ -77,8 +77,9 @@ public static class UnbeatableExporter
 
         foreach (var (timeMs, bpm) in timing.BpmTimeline)
         {
-            if (double.IsNaN(bpm) || double.IsInfinity(bpm) || bpm <= 0) continue;
+            if (!IsFinite(timeMs) || !IsFinite(bpm) || bpm <= 0) continue;
             double beatLength = 60000.0 / bpm;
+            if (!IsFinite(beatLength) || beatLength <= 0) continue;
             sb.AppendFormat(inv, "{0:F0},{1:F6},4,1,0,100,1,0\r\n", timeMs, beatLength);
         }
 
@@ -182,6 +183,9 @@ public static class UnbeatableExporter
             }
         }
     }
+
+    private static bool IsFinite(double value) =>
+        !double.IsNaN(value) && !double.IsInfinity(value);
 
     private static string SanitizeHeaderValue(string value)
     {

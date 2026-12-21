@@ -189,6 +189,7 @@ public static class HwaSongLoader
                 {
                     claimed[difficulty] = bmsName;
                     claimedOrder.Add(difficulty);
+                    preserved.Remove(difficulty);
                     nextCache[difficulty] = cached;
                     stats.CachedCharts++;
                     continue;
@@ -209,6 +210,7 @@ public static class HwaSongLoader
                 UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
                 claimed[difficulty] = bmsName;
                 claimedOrder.Add(difficulty);
+                preserved.Remove(difficulty);
                 nextCache[difficulty] = new HwaCacheEntry
                 {
                     Difficulty = difficulty,

@@ -990,4 +990,73 @@ public sealed class BmsConversionTests : IDisposable
         Assert.True(ChartConversion.CopyIfChanged(src, dest));
         Assert.Equal("second-version", File.ReadAllText(dest));
     }
+
+    [Fact]
+    public void Parser_InvalidBpmAndStopLines_DoNotWidenCellWidth()
+    {
+        string bms = """
+            #BPM 120
+            #BPM01 240
+            #BPM001 NaN
+            #BPMFOO invalid
+            #STOP01 48
+            #STOP001 0
+            #STOPSEQ -12
+            #00008:0001
+            #00109:0001
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+
+        Assert.Equal(2, chart.BpmCellWidth);
+        Assert.Equal(2, chart.StopCellWidth);
+
+        var timing = new BmsTiming(chart);
+        // Measure 0: 0..0.5 at 120 BPM = 1000ms, 0.5..1.0 at 240 BPM = 500ms -> 1500ms.
+        Assert.Equal(1000.0, timing.GetTime(0, 0.5), 3);
+        Assert.Equal(1500.0, timing.GetTime(1, 0.0), 3);
+        // Measure 1: 0..0.5 at 240 BPM = 500ms, STOP 48 at 240 BPM = 250ms, 0.5..1.0 at 240 BPM = 500ms -> 2750ms.
+        Assert.Equal(2000.0, timing.GetTime(1, 0.5), 3);
+        Assert.Equal(2750.0, timing.GetTime(2, 0.0), 3);
+    }
+
+    [Fact]
+    public void Export_ExtremeTinyBpmOverflow_SkipsNonFiniteTimingPoint()
+    {
+        var chart = new BmsChart { Title = "TinyBpm", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        timing.BpmTimeline.Add((1000.0, 1e-308));
+        timing.BpmTimeline.Add((double.PositiveInfinity, 120.0));
+
+        string outDir = Path.Combine(_tempDir, "TinyBpmSong");
+        UnbeatableExporter.Export(chart, timing, new List<OutNote>(), new List<(double, bool)>(), outDir, "music.ogg", "Normal", "hwa");
+
+        string content = File.ReadAllText(Path.Combine(outDir, "Normal.txt"));
+        Assert.DoesNotContain("Infinity", content);
+        Assert.DoesNotContain("NaN", content);
+        Assert.Contains("0,500.000000,4,1,0,100,1,0", content);
+    }
+
+    [Theory]
+    [InlineData(" . ")]
+    [InlineData(" .. ")]
+    [InlineData(".. ")]
+    [InlineData(" .")]
+    public void IsValidSongFolderName_RejectsWhitespacePaddedDotNames(string name)
+    {
+        Assert.False(ChartConversion.IsValidSongFolderName(name));
+    }
+
+    [Fact]
+    public void Timing_EmptyMeasuresBeforeNote_MatchExactFormula()
+    {
+        var chart = new BmsChart { InitialBpm = 120 };
+        chart.WavDefs["01"] = "Default.wav";
+        chart.AddChannelData(5, "11", "0100");
+
+        var timing = new BmsTiming(chart);
+        // Measures 0..4 are missing from chart.Measures (2000ms each at 120 BPM).
+        Assert.Equal(10000.0, timing.GetTime(5, 0.0), 3);
+        Assert.Equal(11000.0, timing.GetTime(5, 0.5), 3);
+    }
 }

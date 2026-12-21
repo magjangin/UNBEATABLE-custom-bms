@@ -75,18 +75,22 @@ public static class BmsParser
                 }
                 else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
                 {
-                    maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
                     if (TryParsePositive(bpmValue, out var extVal))
+                    {
+                        maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
                         chart.BpmDefs[bpmId] = extVal;
+                    }
                 }
                 continue;
             }
 
             if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
             {
-                maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
                 if (TryParsePositive(stopValue, out var stopVal))
+                {
+                    maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
                     chart.StopDefs[stopId] = stopVal;
+                }
                 continue;
             }
 

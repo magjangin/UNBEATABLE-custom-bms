@@ -40,7 +40,15 @@ public sealed class BmsTiming
 
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
-            double lengthRatio = GetMeasureLengthRatio(chart, measure);
+            if (!chart.Measures.TryGetValue(measure, out var chans))
+            {
+                _measureLengthRatio[measure] = 1.0;
+                _measureBreakpoints[measure] = new[] { new Breakpoint(0.0, currentTime, currentTime, currentBpm) };
+                currentTime += 240000.0 / currentBpm;
+                continue;
+            }
+
+            double lengthRatio = GetMeasureLengthRatio(chans);
             _measureLengthRatio[measure] = lengthRatio;
 
             events.Clear();
@@ -215,9 +223,9 @@ public sealed class BmsTiming
         BpmTimeline.Add((timeMs, bpm));
     }
 
-    private static double GetMeasureLengthRatio(BmsChart chart, int measure)
+    private static double GetMeasureLengthRatio(Dictionary<string, string> chans)
     {
-        if (chart.Measures.TryGetValue(measure, out var chans) && chans.TryGetValue("02", out var raw) &&
+        if (chans.TryGetValue("02", out var raw) &&
             double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ratio) &&
             IsFinitePositive(ratio))
         {

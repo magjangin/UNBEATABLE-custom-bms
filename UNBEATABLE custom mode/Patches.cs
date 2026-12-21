@@ -168,8 +168,14 @@ public static class ForceLoadCustomSongsPatch
 
     private static FieldInfo ResolveBoolField(Type type, BindingFlags flags, string[] candidates)
     {
-        var field = ResolveField(type, flags, candidates);
-        return field != null && field.FieldType == typeof(bool) ? field : null;
+        if (type == null) return null;
+        foreach (var name in candidates)
+        {
+            var field = type.GetField(name, flags);
+            if (field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral)
+                return field;
+        }
+        return null;
     }
 
     private static FieldInfo ResolveField(Type type, BindingFlags flags, string[] candidates)

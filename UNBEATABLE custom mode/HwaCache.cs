@@ -135,7 +135,16 @@ public static class HwaCacheStore
     /// </summary>
     public static bool DeleteOwnedFiles(string outDir, Action<string, Exception> onDeleteFailed = null)
     {
-        var owned = GetOwnedFileNames(outDir);
+        List<string> owned;
+        try
+        {
+            owned = GetOwnedFileNames(outDir);
+        }
+        catch (Exception ex)
+        {
+            onDeleteFailed?.Invoke(outDir, ex);
+            return false;
+        }
         if (owned.Count == 0) return false;
 
         bool allRemoved = true;

@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-21
+
+Patch bump: full-course rounds 1-5 (error isolation, parser/exporter/validation edge cases, `Patches.cs` field-fallback parity, measure-loop lookup reduction).
+
+### Fixed
+- `HwaCache.cs`: `DeleteOwnedFiles` now isolates `GetOwnedFileNames` (`Directory.GetFiles`) errors via `onDeleteFailed` and returns `false`, preventing one unreadable orphan folder from aborting cleanup of remaining orphaned songs.
+- `HwaSongLoader.cs`: Removes a difficulty from `preserved` once another BMS in the same folder claims it (cache hit or converted), so `KeepsPreviousChart` does not falsely skip `PruneStaleAudio` after that `.txt` was overwritten.
+- `BmsParser.cs`: Updates `maxBpmIdLength`/`maxStopIdLength` only when `TryParsePositive` succeeds, so malformed `#BPM`/`#STOP` lines (e.g. `#BPM001 NaN`, `#STOP001 0`, `#STOPSEQ ...`) cannot widen `BpmCellWidth`/`StopCellWidth` and corrupt channel `08`/`09` parsing.
+- `UnbeatableExporter.cs`: Skips `[TimingPoints]` entries whose `timeMs` or computed `beatLength` (`60000.0 / bpm`) is non-finite or non-positive (e.g. extreme `#BPM 1e-308` overflow).
+- `ChartConversion.cs`: `IsValidSongFolderName` trims before checking `"."` / `".."`, rejecting whitespace-padded dot names such as `" .. "`.
+- `Patches.cs`: `ResolveBoolField` now checks `FieldType == typeof(bool) && !IsInitOnly && !IsLiteral` inside the candidate loop (matching `Main.cs` `TryEnableUnlockAll` from `v0.4.1`), so a non-bool or read-only/const first candidate falls through to later candidates instead of failing silently or throwing `FieldAccessException`.
+
+### Changed
+- `BmsTiming.cs` / `ChartConversion.cs`: Short-circuits missing measures with a single `chart.Measures.TryGetValue` lookup in `BmsTiming` (and `ContainsKey` in `CollectChannel18Events`) instead of repeating `Measures`/`_channelLayers` lookups per empty measure.
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.2`.
+- `UNBEATABLE.Tests`: Added 7 test cases covering invalid `#BPM`/`#STOP` widths, non-finite timing-point overflow, whitespace-padded dot names, and empty leading measures (82 tests total).
+
+### Verification
+- Steam Build ID `27282936` re-verified (`appmanifest_2240620.acf`). 82 unit tests pass; mod (`MSBuild` Release), CLI, and test projects rebuild with 0 warnings; `Assembly-CSharp` remains unreferenced in the mod DLL. Not run in game.
+
 ## [0.4.1] - 2026-12-18
 
 Patch bump: reflection-fallback hardening after re-auditing `Assembly-CSharp.dll` (Steam Build ID `27282936`).

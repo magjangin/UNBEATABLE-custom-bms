@@ -170,6 +170,7 @@ public static class ChartConversion
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
+            if (!chart.Measures.ContainsKey(measure)) continue;
             if (!chart.HasNonEmptyChannel(measure, "18")) continue;
 
             var tokens = chart.GetChannel(measure, "18");
@@ -361,7 +362,8 @@ public static class ChartConversion
     public static bool IsValidSongFolderName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
-        if (name == "." || name == "..") return false;
+        string trimmed = name.Trim();
+        if (trimmed == "." || trimmed == "..") return false;
         if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
         return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
     }
