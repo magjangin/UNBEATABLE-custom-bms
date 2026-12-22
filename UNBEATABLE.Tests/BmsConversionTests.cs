@@ -1038,6 +1038,32 @@ public sealed class BmsConversionTests : IDisposable
     }
 
     [Theory]
+    [InlineData("#00002:1e308")]
+    [InlineData("#00103:01\n#00102:1e300")]
+    [InlineData("#BPM01 1e-320\n#00008:01")]
+    public void Convert_OverflowingTiming_SkipsOnlyOutOfRangeHits(string overflowLine)
+    {
+        var chart = BmsParser.ParseContent(
+            "#BPM 120\n#WAV01 Default.wav\n#WAV02 Flip.wav\n" + overflowLine +
+            "\n#00011:01\n#00018:02\n#00911:01\n#00918:02\n");
+        var timing = new BmsTiming(chart);
+        var warnings = new List<string>();
+
+        var notes = ChartConversion.BuildNotes(chart, timing, "Overflow", warnings.Add);
+        var flips = ChartConversion.CollectChannel18Events(chart, timing, "Overflow", warnings.Add);
+
+        Assert.Equal(0.0, Assert.Single(notes).TimeMs, 3);
+        Assert.Equal(0.0, Assert.Single(flips).TimeMs, 3);
+        Assert.Equal(2, warnings.Count(w => w.Contains("out-of-range time")));
+
+        string outDir = Path.Combine(_tempDir, "OverflowSong");
+        UnbeatableExporter.Export(chart, timing, notes, flips, outDir, "music.ogg", "Normal", "hwa");
+        string content = File.ReadAllText(Path.Combine(outDir, "Normal.txt"));
+        Assert.DoesNotContain("Infinity", content);
+        Assert.DoesNotContain("NaN", content);
+    }
+
+    [Theory]
     [InlineData(" . ")]
     [InlineData(" .. ")]
     [InlineData(".. ")]

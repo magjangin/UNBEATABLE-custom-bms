@@ -196,11 +196,22 @@ public static class ChartConversion
                     continue;
                 }
 
-                events.Add((timing.GetTime(measure, (double)i / tokens.Count), isRealTurn.Value));
+                double t = timing.GetTime(measure, (double)i / tokens.Count);
+                if (!IsExportableTime(t))
+                {
+                    logWarning?.Invoke($"'{songName}': measure {measure} channel 18 hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
+                    continue;
+                }
+                events.Add((t, isRealTurn.Value));
             }
         }
         return events;
     }
+
+    // The [HitObjects] time column is written with "F0": Infinity/NaN would be emitted as text, and anything
+    // past int.MaxValue ms does not fit the integer column the game parses.
+    private static bool IsExportableTime(double timeMs) =>
+        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private readonly record struct RawHit(double TimeMs, int Seq, int Height, int Side, string BaseType);
 
@@ -256,6 +267,11 @@ public static class ChartConversion
 
                     string name = StripHoldEndSuffix(SafeGetFileNameWithoutExtension(filename));
                     double t = timing.GetTime(measure, (double)i / tokens.Count);
+                    if (!IsExportableTime(t))
+                    {
+                        logWarning?.Invoke($"'{songName}': measure {measure} channel {channel} hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
+                        continue;
+                    }
                     raw.Add(new RawHit(t, seq++, height, side, name));
                 }
             }

@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-22
+
+Patch bump: parser fuzzing (about 70k random charts) in full-course round 3.
+
+### Fixed
+- `ChartConversion.cs`: `BuildNotes` and `CollectChannel18Events` now skip hits whose time is non-finite, negative, or beyond the `int` millisecond range the `.txt` format can hold (e.g. `#00102:1e300` or an extreme `#BPM`/`#STOP`), with a warning naming the header values to check. Previously such hits were written as garbage times into the exported chart. Hits before the overflow are kept, and normal charts are unchanged.
+
+### Changed
+- `UNBEATABLE.Tests`: Added 3 overflow-timing cases (85 tests total).
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.3`.
+
+### Verification
+- 85 unit tests pass; mod, CLI, and test projects build with 0 warnings. All 39 real BMS charts tried give the same result as `0.4.2`.
+- Launched the game (2.7.1, Build ID `27282936`) on 2026-12-22: `ForceLoadCustomSongsPatch bound` was logged, the sample song converted, and no errors appeared. Song select and play were not checked.
+
 ## [0.4.2] - 2026-12-21
 
 Patch bump: full-course rounds 1-5 (error isolation, parser/exporter/validation edge cases, `Patches.cs` field-fallback parity, measure-loop lookup reduction).

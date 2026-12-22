@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.2`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 82개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.3`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 85개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-21`, 풀코스 5회차 감사 · `v0.4.2`):** Build ID `27282936` 재대조·예외 격리(`DeleteOwnedFiles`), `preserved` 정합성, 무효 `#BPM`/`#STOP` 셀 폭 오염 방지, `[TimingPoints]` 비유한값 차단, `IsValidSongFolderName` 공백 점 이름 차단, `Patches.cs` `ResolveBoolField` 후보 내성(`IsInitOnly`/`IsLiteral` 포함), `BmsTiming` 빈 마디 단일 조회 최적화·xUnit 82개 단위 테스트·3개 프로젝트 경고 0개 빌드 완료, 인게임 실기 재검증은 미확인.
+- **검증 상태 (`2026-12-22`, 파서 퍼징 · `v0.4.3`):** Build ID `27282936` 재대조, 시각이 비유한·음수·`int` ms 범위 초과인 노트/플립 제외(`ChartConversion.IsExportableTime`), 실제 차트 39개 변환 결과가 `v0.4.2`와 동일, xUnit 85개 통과·3개 프로젝트 경고 0개 빌드. 게임(2.7.1) 실행에서 `ForceLoadCustomSongsPatch bound` 로그·샘플 곡 변환·오류 없음 확인. 곡 선택 화면 표시와 플레이는 미확인.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 
