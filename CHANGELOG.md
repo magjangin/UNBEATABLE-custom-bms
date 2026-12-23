@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-23
+
+Patch bump: cross-mod differential parser test (full-course round 5).
+
+### Fixed
+- `BmsParser.cs`: `#WAVCMD`, `#WAVVOL`, `#WAVPAN`, `#BPMMAX`, `#BPMMIN` and any key longer than 3 characters are no longer counted as object ids. One such line switched a normal 2-char chart to 3-char cells, which lost most of its notes.
+
+### Changed
+- `UNBEATABLE.Tests`: added `Parser_CommandsThatLookLikeIds_DoNotWidenCellWidth` (86 tests total).
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.4`.
+
+### Verification
+- 86 unit tests pass; mod, CLI, and test projects build with 0 warnings. Random charts (tempo, stop, measure length, 3-char ids, duplicate lines) match an independent timing reference; real BMS charts give the same result as `0.4.3`. The game was not launched.
+
 ## [0.4.3] - 2026-12-22
 
 Patch bump: parser fuzzing (about 70k random charts) in full-course round 3.

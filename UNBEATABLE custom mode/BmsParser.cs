@@ -61,6 +61,9 @@ public static class BmsParser
 
             if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
             {
+                if (!IsObjectId(wavId, "CMD", "VOL", "PAN"))
+                    continue;
+
                 maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
                 chart.WavDefs[wavId] = wavValue;
                 continue;
@@ -75,7 +78,7 @@ public static class BmsParser
                 }
                 else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
                 {
-                    if (TryParsePositive(bpmValue, out var extVal))
+                    if (IsObjectId(bpmId, "MAX", "MIN") && TryParsePositive(bpmValue, out var extVal))
                     {
                         maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
                         chart.BpmDefs[bpmId] = extVal;
@@ -86,7 +89,7 @@ public static class BmsParser
 
             if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
             {
-                if (TryParsePositive(stopValue, out var stopVal))
+                if (IsObjectId(stopId) && TryParsePositive(stopValue, out var stopVal))
                 {
                     maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
                     chart.StopDefs[stopId] = stopVal;
@@ -208,6 +211,25 @@ public static class BmsParser
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// True when a key is an object id (up to 3 characters) and not a command that merely looks like one
+    /// (<c>#WAVCMD</c>, <c>#WAVVOL</c>, <c>#WAVPAN</c>, <c>#BPMMAX</c>, <c>#BPMMIN</c>). Counting those as 3-char ids
+    /// switched a normal 2-char chart to 3-char cells and lost most of its notes.
+    /// </summary>
+    private static bool IsObjectId(string id, params string[] commands)
+    {
+        if (id.Length > 3)
+            return false;
+
+        foreach (string command in commands)
+        {
+            if (string.Equals(id, command, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool TryParseKeyedDirective(string line, string prefix, out string id, out string value)

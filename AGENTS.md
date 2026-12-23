@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.3`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 85개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.4.4`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 86개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-22`, 파서 퍼징 · `v0.4.3`):** Build ID `27282936` 재대조, 시각이 비유한·음수·`int` ms 범위 초과인 노트/플립 제외(`ChartConversion.IsExportableTime`), 실제 차트 39개 변환 결과가 `v0.4.2`와 동일, xUnit 85개 통과·3개 프로젝트 경고 0개 빌드. 게임(2.7.1) 실행에서 `ForceLoadCustomSongsPatch bound` 로그·샘플 곡 변환·오류 없음 확인. 곡 선택 화면 표시와 플레이는 미확인.
+- **검증 상태 (`2026-12-23`, 다른 모드 파서와 대조 · `v0.4.4`):** `#WAVCMD`·`#WAVVOL`·`#WAVPAN`·`#BPMMAX`·`#BPMMIN`을 3자리 이름으로 세지 않음, xUnit 86개 통과, 실제 차트 결과 동일(게임 미실행). 직전 `v0.4.3`(`2026-12-22`, 파서 퍼징): Build ID `27282936` 재대조, 시각이 비유한·음수·`int` ms 범위 초과인 노트/플립 제외(`ChartConversion.IsExportableTime`), 실제 차트 39개 변환 결과가 `v0.4.2`와 동일, xUnit 85개 통과·3개 프로젝트 경고 0개 빌드. 게임(2.7.1) 실행에서 `ForceLoadCustomSongsPatch bound` 로그·샘플 곡 변환·오류 없음 확인. 곡 선택 화면 표시와 플레이는 미확인.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 

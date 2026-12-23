@@ -992,6 +992,31 @@ public sealed class BmsConversionTests : IDisposable
     }
 
     [Fact]
+    public void Parser_CommandsThatLookLikeIds_DoNotWidenCellWidth()
+    {
+        string bms = """
+            #BPM 120
+            #BPMMAX 240
+            #BPMMIN 60
+            #BPM01 240
+            #WAVCMD 00 01 60
+            #WAVVOL 100
+            #wavpan 01 20
+            #WAVFORMAT 1
+            #WAV01 a.wav
+            #00008:0001
+            #00111:01000100
+            """;
+
+        var chart = BmsParser.ParseContent(bms);
+
+        Assert.Equal(2, chart.CellWidth);
+        Assert.Equal(2, chart.BpmCellWidth);
+        Assert.Equal(["01"], chart.WavDefs.Keys);
+        Assert.Equal(["01", "00", "01", "00"], chart.GetChannel(1, "11"));
+    }
+
+    [Fact]
     public void Parser_InvalidBpmAndStopLines_DoNotWidenCellWidth()
     {
         string bms = """
