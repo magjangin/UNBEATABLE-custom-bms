@@ -7,6 +7,10 @@ namespace BmsToUnbeatable;
 
 public static class BmsParser
 {
+    // Pre-allocated command exclusions for IsObjectId so #WAV/#BPM/#STOP lines do not allocate params arrays.
+    private static readonly string[] WavCommandNames = { "CMD", "VOL", "PAN" };
+    private static readonly string[] BpmCommandNames = { "MAX", "MIN" };
+
     // Resolved on first use, not in the type initializer, so a host that registers
     // CodePagesEncodingProvider (CLI, tests) has done so by then. Cached either way: the game's Mono
     // ships no I18N.CJK.dll, so the lookup most likely throws there, and paying that exception again
@@ -61,7 +65,7 @@ public static class BmsParser
 
             if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
             {
-                if (!IsObjectId(wavId, "CMD", "VOL", "PAN"))
+                if (!IsObjectId(wavId, WavCommandNames))
                     continue;
 
                 maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
@@ -78,7 +82,7 @@ public static class BmsParser
                 }
                 else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
                 {
-                    if (IsObjectId(bpmId, "MAX", "MIN") && TryParsePositive(bpmValue, out var extVal))
+                    if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
                     {
                         maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
                         chart.BpmDefs[bpmId] = extVal;
@@ -89,7 +93,7 @@ public static class BmsParser
 
             if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
             {
-                if (IsObjectId(stopId) && TryParsePositive(stopValue, out var stopVal))
+                if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
                 {
                     maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
                     chart.StopDefs[stopId] = stopVal;
@@ -218,15 +222,18 @@ public static class BmsParser
     /// (<c>#WAVCMD</c>, <c>#WAVVOL</c>, <c>#WAVPAN</c>, <c>#BPMMAX</c>, <c>#BPMMIN</c>). Counting those as 3-char ids
     /// switched a normal 2-char chart to 3-char cells and lost most of its notes.
     /// </summary>
-    private static bool IsObjectId(string id, params string[] commands)
+    private static bool IsObjectId(string id, string[] commands)
     {
         if (id.Length > 3)
             return false;
 
-        foreach (string command in commands)
+        if (commands != null)
         {
-            if (string.Equals(id, command, StringComparison.OrdinalIgnoreCase))
-                return false;
+            foreach (string command in commands)
+            {
+                if (string.Equals(id, command, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
         }
 
         return true;

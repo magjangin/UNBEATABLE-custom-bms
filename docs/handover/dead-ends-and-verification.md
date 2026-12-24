@@ -13,7 +13,7 @@
 
 ## 2. 미확인 항목 (인게임 실기 확인 필요)
 
-- `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작 — **일부 실측 (`2026-12-22`, 게임 2.7.1, `v0.4.3`):** `ForceLoadCustomSongsPatch bound (game=2.7.1, type=Arcade.UI.SongSelect.ArcadeSongDatabase, flag=_loadCustomSongs, category=customCategory, ...)` 로그가 찍혔고 오류가 없었다. `Prepare()`가 두 번 불려 같은 줄이 두 번 나온다. 곡 선택 화면에 곡이 실제로 뜨는지는 남은 확인 항목이다
+- `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작 — **일부 실측 (`2026-12-22`, 게임 2.7.1, `v0.4.3`):** `ForceLoadCustomSongsPatch bound (game=2.7.1, type=Arcade.UI.SongSelect.ArcadeSongDatabase, flag=_loadCustomSongs, category=customCategory, ...)` 로그가 찍혔고 오류가 없었다. `Prepare()`가 두 번 불려 같은 줄이 두 번 나왔으며, `v0.4.5`에서 `_boundLogged` 플래그로 세션당 1회만 출력하도록 정리했다(인게임 재확인 필요). 곡 선택 화면에 곡이 실제로 뜨는지는 남은 확인 항목이다
 - `.hwa-cache` 캐시 적중/무효화 및 `#STAGEFILE` `.png` 커버 폴백 동작
 - `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 리플렉션 토글의 실제 게임 실행(인게임) 확인
 - 풀코스 3회차 고아 곡 정리(`PruneOrphanedSongs`): `hwa/<곡>` 삭제 후 재실행 시 곡 선택 화면에서 사라지는지, 로그 `orphaned song(s) removed` 수치

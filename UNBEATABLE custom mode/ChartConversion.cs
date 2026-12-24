@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -115,7 +116,7 @@ public static class ChartConversion
             digitStart--;
         }
 
-        if (digitStart < stem.Length && int.TryParse(stem.Substring(digitStart), out int index))
+        if (digitStart < stem.Length && int.TryParse(stem.Substring(digitStart), NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
         {
             if (index >= 1 && index <= SelectableDifficulties.Length)
             {

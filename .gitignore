@@ -14,6 +14,7 @@ dist/
 # Logs, backups, archives
 *.bak*
 *.log
+*.tmp
 *.zip
 
 # Editors

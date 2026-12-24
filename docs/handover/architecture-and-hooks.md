@@ -43,13 +43,13 @@
 
 - **Melon 특성 (`Main.cs`):**
   - `[assembly: MelonGame("D-CELL GAMES", "UNBEATABLE")]`
-  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.4.4`)
+  - `[assembly: MelonInfo(typeof(UnbeatableModEntry), ModMetadata.Name, ModMetadata.Version, ModMetadata.Author)]` (`0.4.5`)
 - **Harmony 대상 (`Patches.cs`):**
   - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`[HarmonyPrepare]` + `[HarmonyTargetMethod]` + `Prefix` + 방어적 `Postfix`). 풀코스 5회차부터 타입은 `UnbeatableModEntry.ResolveGameType`으로 런타임에 찾고(네임스페이스 이동 시 단순 이름 폴백), `Awake`는 매개변수 없는 오버로드만 찾으며(`Type.EmptyTypes`, 오버로드가 생겨도 정적 초기화에서 `AmbiguousMatchException`이 나지 않게), `Prefix(object __instance)`/`Postfix(object __instance)`는 `UnityEngine.Component`로 생존 여부를 확인한다. HarmonyX `2.10.2`는 클래스 인스턴스의 `__instance`를 타입 검사 없이 `ldarg.0`으로 넘긴다(`HarmonyManipulator` 디컴파일 실측).
   - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (86개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.cs`, `TestModuleInit.cs` (87개 테스트)
 - **게임이 커스텀 차트를 읽는 규칙 (`ilspycmd` 실측, 풀코스 4회차):** `ArcadeSongDatabase.LoadCustoms()`는 `CustomSongs`의 하위 폴더마다 `cover.png`·`video.mp4`·`video.webm`(둘 다 있으면 `webm`)과 `*.txt`를 읽고, 첫 `.txt`로 `BeatmapIndex.Song.CreateCustomSong`(곡 이름 `CUSTOM_<폴더명>`, 음원은 첫 `.txt`의 `AudioFilename`)을 만든 뒤 `.txt`마다 `AddBeatmapToCustomSong(beatmap, filePath, fileName)`을 부른다. 이 메서드는 **파일 이름**(소문자)에 들어 있는 `BeatmapIndex.difficulties` 첫 항목을 난이도로 쓰며, 없으면 `"Invalid difficulty"`, 같은 난이도가 이미 있으면 `"Duplicate difficulty"`를 던지고 `LoadCustoms()`가 삼킨다. `.txt` 안의 `Version:`은 난이도에 쓰이지 않는다. 그래서 모드는 항상 `<SelectableDifficulties 중 하나>.txt`로 내보내고, CLI는 목록 밖 `--difficulty`에 "다른 난이도로 붙거나 조용히 빠진다"고 경고한다.
 - **MelonPreferences (`Main.cs`, 카테고리 `UNBEATABLE_Custom_Mode`):** `UnlockAll`(기본 `true`), `PruneOrphanedSongs`(기본 `true`, 풀코스 3회차)

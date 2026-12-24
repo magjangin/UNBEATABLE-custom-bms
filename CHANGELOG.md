@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-24
+
+패치 버전 업: 10회차 풀코스 전수 감사·최적화·내성 보강·문서화.
+
+### Fixed
+- `UnbeatableExporter.cs`: `Export` 직접 호출 경로에서도 `[HitObjects]` 출력 시 비유한(`NaN`/`Infinity`), 음수, `int.MaxValue` 초과 `TimeMs`와 무효한 홀드 `EndTimeMs`(`<= TimeMs` 또는 범위 밖)를 건너뛰도록 방어 추가.
+- `ChartConversion.cs`: `ResolveDifficulty`의 꼬리 숫자 `int.TryParse`에 `NumberStyles.Integer, CultureInfo.InvariantCulture`를 명시해 문화권 독립 파싱 보장.
+- `Patches.cs`: `IsAlive` 내부를 `try/catch`로 감싸 `Prefix`/`Postfix`가 파괴·비정상 Unity 객체 접근 시에도 원본 `ArcadeSongDatabase.Awake()`로 예외가 새지 않도록 격리 강화. `Prepare()`가 두 번 호출돼도 `bound` 진단 로그를 세션당 1회만 출력(`_boundLogged`)하도록 정리.
+- `Main.cs` / `Patches.cs`: 리플렉션 프로퍼티(`unlockAll`, `SelectableCategories`, `Instance`) 접근 전 인덱서 여부(`GetIndexParameters().Length == 0`) 확인 추가.
+
+### Changed
+- `BmsParser.cs`: `IsObjectId`의 `params string[]` 매개변수를 사전 할당 정적 배열(`WavCommandNames`, `BpmCommandNames`, `#STOP`은 `null`)로 교체해 `#WAV`/`#BPM`/`#STOP` 지시어 줄마다 발생하던 불필요한 힙 배열 할당 제거.
+- `.gitignore`: 원자적 쓰기 임시 파일(`*.tmp`) 무시 규칙 추가.
+- `UNBEATABLE.Tests`: `Export_DirectCall_SkipsOutOfRangeNoteAndFlipAndInvalidHoldEnd` 단위 테스트 추가(총 87개).
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.4.5`.
+
+### Verification
+- Steam Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`). xUnit 87개 통과 및 모드(`net472`), CLI(`net10.0`), 테스트(`net8.0`) Release 빌드 경고 0개 확인(게임 미실행).
+
 ## [0.4.4] - 2026-12-23
 
 Patch bump: cross-mod differential parser test (full-course round 5).

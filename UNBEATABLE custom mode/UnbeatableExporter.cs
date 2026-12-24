@@ -121,6 +121,8 @@ public static class UnbeatableExporter
         for (int i = 0; i < timeline.Count; i++)
         {
             var entry = timeline[i];
+            if (!IsExportableTime(entry.TimeMs)) continue;
+
             if (entry.Kind == 2)
             {
                 if (!firstHitObj) sb.Append("\r\n");
@@ -139,6 +141,8 @@ public static class UnbeatableExporter
 
             var note = entry.Note;
             if (note.HeightIndex < 0 || note.HeightIndex >= XForHeight.Length) continue;
+            if (note.EndTimeMs.HasValue && (!IsExportableTime(note.EndTimeMs.Value) || note.EndTimeMs.Value <= note.TimeMs))
+                continue;
 
             if (note.SideIndex != currentSide)
             {
@@ -186,6 +190,9 @@ public static class UnbeatableExporter
 
     private static bool IsFinite(double value) =>
         !double.IsNaN(value) && !double.IsInfinity(value);
+
+    private static bool IsExportableTime(double timeMs) =>
+        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private static string SanitizeHeaderValue(string value)
     {

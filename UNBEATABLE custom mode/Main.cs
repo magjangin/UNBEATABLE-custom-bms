@@ -79,7 +79,7 @@ public class UnbeatableModEntry : MelonMod
                 }
 
                 PropertyInfo prop = progressionType.GetProperty(name, flags);
-                if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool))
+                if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0)
                 {
                     prop.SetValue(null, true);
                     return;

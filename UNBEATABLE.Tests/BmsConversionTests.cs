@@ -1110,4 +1110,39 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal(10000.0, timing.GetTime(5, 0.0), 3);
         Assert.Equal(11000.0, timing.GetTime(5, 0.5), 3);
     }
+
+    [Fact]
+    public void Export_DirectCall_SkipsOutOfRangeNoteAndFlipAndInvalidHoldEnd()
+    {
+        var chart = new BmsChart { Title = "DirectExportGuard", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        var notes = new List<OutNote>
+        {
+            new() { TimeMs = double.NaN, HeightIndex = 0, SideIndex = 0 },
+            new() { TimeMs = -5.0, HeightIndex = 0, SideIndex = 0 },
+            new() { TimeMs = (double)int.MaxValue + 1.0, HeightIndex = 0, SideIndex = 0 },
+            new() { TimeMs = 1000.0, HeightIndex = 1, SideIndex = 0, IsHoldType = true, EndTimeMs = double.PositiveInfinity },
+            new() { TimeMs = 1500.0, HeightIndex = 1, SideIndex = 0, IsHoldType = true, EndTimeMs = 1500.0 },
+            new() { TimeMs = 2000.0, HeightIndex = 0, SideIndex = 0, IsHoldType = false },
+            new() { TimeMs = 3000.0, HeightIndex = 2, SideIndex = 0, IsHoldType = true, EndTimeMs = 3500.0 },
+        };
+        var flips = new List<(double TimeMs, bool IsRealTurn)>
+        {
+            (double.PositiveInfinity, true),
+            (-10.0, false),
+            (2500.0, false),
+        };
+
+        string outDir = Path.Combine(_tempDir, "DirectExportGuardSong");
+        UnbeatableExporter.Export(chart, timing, notes, flips, outDir, "music.ogg", "Hard", "Tester");
+
+        string[] lines = File.ReadAllLines(Path.Combine(outDir, "Hard.txt"));
+        int hitObjStart = Array.IndexOf(lines, "[HitObjects]") + 1;
+        string[] hitObjects = lines[hitObjStart..];
+
+        Assert.Equal(3, hitObjects.Length);
+        Assert.StartsWith("200,192,2000,1,0,", hitObjects[0]);
+        Assert.StartsWith("380,192,2500,1,2,", hitObjects[1]);
+        Assert.StartsWith("480,192,3000,128,0,3500:", hitObjects[2]);
+    }
 }

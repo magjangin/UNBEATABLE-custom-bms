@@ -60,6 +60,8 @@ public static class ForceLoadCustomSongsPatch
             "Instance",
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
+    private static bool _boundLogged;
+
     [HarmonyPrepare]
     public static bool Prepare()
     {
@@ -84,8 +86,12 @@ public static class ForceLoadCustomSongsPatch
             return false;
         }
 
-        UnbeatableModEntry.Log?.Msg(
-            $"ForceLoadCustomSongsPatch bound (game={Application.version}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+        if (!_boundLogged && UnbeatableModEntry.Log != null)
+        {
+            _boundLogged = true;
+            UnbeatableModEntry.Log.Msg(
+                $"ForceLoadCustomSongsPatch bound (game={Application.version}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+        }
 
         return true;
     }
@@ -123,7 +129,9 @@ public static class ForceLoadCustomSongsPatch
             if (LoadCustomSongsField == null || LoadCustomSongsField.GetValue(__instance) is not bool loadCustom || !loadCustom)
                 return;
 
-            if (CustomCategoryField == null || SelectableCategoriesProperty == null) return;
+            if (CustomCategoryField == null || SelectableCategoriesProperty == null ||
+                SelectableCategoriesProperty.GetIndexParameters().Length != 0)
+                return;
             object customCategory = CustomCategoryField.GetValue(null);
             if (customCategory == null) return;
 
@@ -151,14 +159,25 @@ public static class ForceLoadCustomSongsPatch
     }
 
     // Unity's overloaded == (via the static type Component) also treats a destroyed object as null.
-    private static bool IsAlive(object instance) =>
-        instance is Component component && component != null && component.gameObject != null;
+    private static bool IsAlive(object instance)
+    {
+        try
+        {
+            return instance is Component component && component != null && component.gameObject != null;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
 
     private static object GetSingleton()
     {
         try
         {
-            return InstanceProperty?.GetValue(null);
+            if (InstanceProperty == null || InstanceProperty.GetIndexParameters().Length != 0)
+                return null;
+            return InstanceProperty.GetValue(null);
         }
         catch (Exception)
         {
