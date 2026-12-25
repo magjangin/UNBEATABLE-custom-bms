@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ## [0.4.5] - 2026-12-24
 
+> **게임에서 확인 (2026-12-25):** 부팅, `ForceLoadCustomSongsPatch` 연결, BMS 곡 변환까지 오류 없음. 곡 플레이는 확인하지 않음.
+
 패치 버전 업: 10회차 풀코스 전수 감사·최적화·내성 보강·문서화.
 
 ### Fixed
