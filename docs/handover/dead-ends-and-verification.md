@@ -1,6 +1,6 @@
 # 실패 이력 · 미확인 검증 항목 · 다음 작업자 안내
 
-> 이 문서의 기준 시점(`2026-12-22`, `v0.4.3`)에 게임을 실행해 모드 로드·패치 바인딩·샘플 곡 변환 로그까지 확인했다. 곡 선택 화면과 플레이는 확인하지 않았다.
+> `2026-12-26`에 `v0.5.2` 게시본을 게임(2.7.1)에서 돌려 **변환 곡 플레이까지 확인**했다(`python tools/smoke/run.py`): 곡 목록 671개 중 커스텀 1개, `TrainStationRhythm` 장면, 12초 동안 노트 99개 중 18개가 나오고 음원 재생 중, 예외 0건. 곡 선택 화면에서 사람이 고르는 경로와 직접 친 판정은 확인하지 않았다.
 > **"실측"** 표시는 디스크/`ilspycmd`/단위 테스트에서 직접 확인한 값, **"미확인"**은 실기 실행에서 확인할 항목이다.
 
 ## 1. 시도했다가 실패한 것들 (Dead Ends)
@@ -14,11 +14,13 @@
 ## 2. 미확인 항목 (인게임 실기 확인 필요)
 
 - `v0.2.20`의 `ArcadeSongDatabase.Awake` `[HarmonyPrepare]` + `Prefix` 단일 패스 로드 및 진단 로그 동작 — **일부 실측 (`2026-12-22`, 게임 2.7.1, `v0.4.3`):** `ForceLoadCustomSongsPatch bound (game=2.7.1, type=Arcade.UI.SongSelect.ArcadeSongDatabase, flag=_loadCustomSongs, category=customCategory, ...)` 로그가 찍혔고 오류가 없었다. `Prepare()`가 두 번 불려 같은 줄이 두 번 나왔으며, `v0.4.5`에서 `_boundLogged` 플래그로 세션당 1회만 출력하도록 정리했고, `v0.5.0`(2026-12-26)에서 한 번만 찍히는 것과 곡 1개 변환(99노트, 실패 0, 206ms)을 확인했다. 곡 선택 화면에 곡이 실제로 뜨는지는 남은 확인 항목이다
-- `.hwa-cache` 캐시 적중/무효화 및 `#STAGEFILE` `.png` 커버 폴백 동작
+- `.hwa-cache` 무효화(적중은 `2026-12-26` 실측: `1 cached`) 및 `#STAGEFILE` `.png` 커버 폴백 동작
 - `MelonPreferences` (`UNBEATABLE_Custom_Mode`) `UnlockAll` 리플렉션 토글의 실제 게임 실행(인게임) 확인
 - 풀코스 3회차 고아 곡 정리(`PruneOrphanedSongs`): `hwa/<곡>` 삭제 후 재실행 시 곡 선택 화면에서 사라지는지, 로그 `orphaned song(s) removed` 수치
 - 게임 Mono에서 `Encoding.GetEncoding("shift_jis")`가 실패하는지(`I18N.CJK.dll` 부재는 실측), Shift-JIS 제목이 대체 문자로 보이는지
 - DepotDownloader 다운그레이드 기록 (현재 설치 폴더에서 미확인)
+
+- **`tools/smoke`에서 `ArcadeSongDatabase.PlaySong`을 쓰지 않는 이유:** 부르는 즉시 플레이 횟수가 사용자의 기록 파일에 저장된다. `LevelManager.LoadCustomArcadeLevel`은 곡만 연다. 그래도 게임을 켜고 아케이드 메뉴를 여는 것만으로 실행 횟수·플레이 시간이 늘고, 밀린 도전과제가 정산된다(평소에 게임을 켤 때와 같다).
 
 ## 3. 다음 작업자에게
 

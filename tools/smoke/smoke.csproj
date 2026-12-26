@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 무인 실기 점검용 도우미 모드(배포하지 않음). run.py 가 빌드해 Mods\ 에 잠깐 넣었다가 지운다. -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>zz_smoke_play</AssemblyName>
+    <LangVersion>12.0</LangVersion>
+    <DebugType>none</DebugType>
+    <GameDir Condition="'$(GameDir)' == ''">H:\steam\steamapps\common\UNBEATABLE</GameDir>
+    <Managed>$(GameDir)\UNBEATABLE_Data\Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GameDir)\MelonLoader\net472\MelonLoader.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\UnityEngine.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\FMODUnity.dll;$(Managed)\netstandard.dll" Private="false" />
+  </ItemGroup>
+</Project>

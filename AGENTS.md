@@ -26,6 +26,7 @@ UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.5.2`, `net472`), 독립 C
 - **MelonLoader 모드 빌드 (`net472`):**
   `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release /t:Build /v:minimal /nologo`
   (다른 경로 지정: `/p:GameDir="D:\Games\UNBEATABLE"`)
+- **무인 실기 점검 (약 1분 30초, 무음, 종료 코드 `0` = 통과):** `python tools/smoke/run.py --dll "UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll"` — 점검용 도우미 모드를 잠깐 넣어 변환 곡을 플레이하고 노트가 나오는지 본 뒤 게임을 끄고 도우미를 지운다.
 - **로컬 배포 경로:** `UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll` → `H:\steam\steamapps\common\UNBEATABLE\Mods\` (게임 DLL·`.pdb` 제외)
 
 ## 상세 문서 라우팅 (docs/handover/)
