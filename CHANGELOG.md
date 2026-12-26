@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+마이너 버전 업: 10회차 풀코스 감사 — 진단 피드백 명확화·비유한 타이밍/캐시 경계값 보강.
+
+### Changed
+- `HwaSongLoader.cs`: 0노트 변환 실패 경고에 `wavDefs`, `measures`, `cellWidth` 진단 정보를 함께 출력하도록 개선해 사용자가 잘못된 형식의 BMS를 바로 진단할 수 있게 보강.
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.5.0`.
+- `UNBEATABLE.Tests`: 비유한 `fraction`·`BpmTimeline` 넘침·음수 `BmsLength` 캐시 거부·`null`/공백 난이도 캐시 저장 방어 단위 테스트 4건 추가(총 91개).
+
+### Fixed
+- `BmsTiming.cs`: `GetTime`에 비유한 `fraction`(`NaN`/`Infinity`) 가드를 추가하고, `RecordBpmPoint`가 비유한 `timeMs` 또는 비정상 `bpm` 포인트를 `BpmTimeline`에 기록하지 않도록 방어.
+- `HwaCache.cs`: `Load`에서 음수 `BmsLength` 엔트리를 거부하고, `Save`에서 `null` 또는 공백 난이도 엔트리를 건너뛰도록 방어.
+
+### Verification
+- xUnit 91개 통과 및 모드(`net472`), CLI(`net10.0`), 테스트(`net8.0`) Release 빌드 경고 0개 확인(게임 미실행).
+
 ## [0.4.5] - 2026-12-24
 
 > **게임에서 확인 (2026-12-25):** 부팅, `ForceLoadCustomSongsPatch` 연결, BMS 곡 변환까지 오류 없음. 곡 플레이는 확인하지 않음.

@@ -201,7 +201,7 @@ public static class HwaSongLoader
                 var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, logger.Warning);
                 if (notes.Count == 0)
                 {
-                    logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (cell width detected: {chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
+                    logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (wavDefs={chart.WavDefs.Count}, measures={chart.MaxMeasure + 1}, cellWidth={chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
                     preserved.Add(difficulty);
                     continue;
                 }

@@ -47,7 +47,7 @@ public static class HwaCacheStore
                 if (parts.Length < 5 || parts.Length > 6) continue;
                 if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
 
-                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len)) continue;
+                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) continue;
                 if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) continue;
 
                 entries[parts[0]] = new HwaCacheEntry
@@ -215,7 +215,7 @@ public static class HwaCacheStore
         string cachePath = Path.Combine(outDir, CacheFileName);
         string tmpPath = cachePath + ".tmp";
         var lines = new List<string> { "#version=" + version };
-        foreach (var e in entries.OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
+        foreach (var e in entries.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Difficulty)).OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
         {
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,

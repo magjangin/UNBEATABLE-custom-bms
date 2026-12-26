@@ -1145,4 +1145,65 @@ public sealed class BmsConversionTests : IDisposable
         Assert.StartsWith("380,192,2500,1,2,", hitObjects[1]);
         Assert.StartsWith("480,192,3000,128,0,3500:", hitObjects[2]);
     }
+
+    [Fact]
+    public void Timing_GetTime_NonFiniteFraction_ReturnsNaN()
+    {
+        var chart = BmsParser.ParseContent("#BPM 120\n#WAV01 Default.wav\n#00011:01");
+        var timing = new BmsTiming(chart);
+
+        Assert.True(double.IsNaN(timing.GetTime(0, double.NaN)));
+        Assert.True(double.IsNaN(timing.GetTime(0, double.PositiveInfinity)));
+    }
+
+    [Fact]
+    public void Timing_BpmTimeline_SkipsOverflowingNonFiniteTimePoints()
+    {
+        var chart = BmsParser.ParseContent(
+            "#BPM 120\n#BPM01 180\n#00002:1e308\n#00108:01\n#00208:01");
+        var timing = new BmsTiming(chart);
+
+        Assert.All(timing.BpmTimeline, point =>
+        {
+            Assert.False(double.IsNaN(point.TimeMs) || double.IsInfinity(point.TimeMs));
+            Assert.False(double.IsNaN(point.Bpm) || double.IsInfinity(point.Bpm));
+        });
+    }
+
+    [Fact]
+    public void HwaCache_Load_RejectsNegativeBmsLength()
+    {
+        string dir = Path.Combine(_tempDir, "NegativeCacheLen");
+        Directory.CreateDirectory(dir);
+        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[]
+        {
+            "#version=" + ModMetadata.CacheFormatVersion,
+            "Normal|chart.bms|-10|123456|music.ogg|cover.png",
+            "Hard|hard.bms|512|123456|music.ogg|",
+        });
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+
+        Assert.False(loaded.ContainsKey("Normal"));
+        Assert.True(loaded.ContainsKey("Hard"));
+        Assert.Equal(512, loaded["Hard"].BmsLength);
+    }
+
+    [Fact]
+    public void HwaCache_Save_SkipsNullAndBlankDifficultyEntries()
+    {
+        string dir = Path.Combine(_tempDir, "NullCacheEntry");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new HwaCacheEntry[]
+        {
+            null,
+            new() { Difficulty = "   ", BmsName = "bad.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+            new() { Difficulty = "Normal", BmsName = "ok.bms", BmsLength = 42, BmsLastWriteUtcTicks = 99, AudioFileName = "music.ogg" },
+        });
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        var entry = Assert.Single(loaded.Values);
+        Assert.Equal("Normal", entry.Difficulty);
+        Assert.Equal(42, entry.BmsLength);
+    }
 }

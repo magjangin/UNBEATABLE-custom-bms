@@ -165,6 +165,7 @@ public sealed class BmsTiming
     public double GetTime(int measure, double fraction)
     {
         if (measure < 0) return 0.0;
+        if (double.IsNaN(fraction) || double.IsInfinity(fraction)) return double.NaN;
         if (measure >= _measureBreakpoints.Length)
         {
             double extraMeasures = (measure - _measureBreakpoints.Length) + fraction;
@@ -209,6 +210,9 @@ public sealed class BmsTiming
 
     private void RecordBpmPoint(double timeMs, double bpm)
     {
+        if (double.IsNaN(timeMs) || double.IsInfinity(timeMs) || !IsFinitePositive(bpm))
+            return;
+
         if (BpmTimeline.Count > 0)
         {
             var last = BpmTimeline[BpmTimeline.Count - 1];
