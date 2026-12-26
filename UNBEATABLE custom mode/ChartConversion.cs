@@ -36,6 +36,13 @@ public static class ChartConversion
 
     private static readonly char[] PathSeparators = { '/', '\\' };
 
+    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
     // channel -> (Side: 0=Right, 1=Left; Height: 0=Top, 1=Low, 2=Mid)
     private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new()
     {
@@ -171,8 +178,8 @@ public static class ChartConversion
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
-            if (!chart.Measures.ContainsKey(measure)) continue;
-            if (!chart.HasNonEmptyChannel(measure, "18")) continue;
+            if (!chart.Measures.TryGetValue(measure, out var chans)) continue;
+            if (!chans.ContainsKey("18") || !chart.HasNonEmptyChannel(measure, "18")) continue;
 
             var tokens = chart.GetChannel(measure, "18");
             for (int i = 0; i < tokens.Count; i++)
@@ -246,12 +253,12 @@ public static class ChartConversion
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
-            if (!chart.Measures.ContainsKey(measure)) continue;
+            if (!chart.Measures.TryGetValue(measure, out var chans)) continue;
 
             foreach (var entry in ChannelMap)
             {
                 string channel = entry.Key;
-                if (!chart.HasNonEmptyChannel(measure, channel)) continue;
+                if (!chans.ContainsKey(channel) || !chart.HasNonEmptyChannel(measure, channel)) continue;
 
                 int side = entry.Value.Side;
                 int height = entry.Value.Height;
@@ -381,8 +388,19 @@ public static class ChartConversion
         if (string.IsNullOrWhiteSpace(name)) return false;
         string trimmed = name.Trim();
         if (trimmed == "." || trimmed == "..") return false;
+        // Windows strips trailing dots/spaces on directory and file creation, which causes cache/path mismatches.
+        char last = name[name.Length - 1];
+        if (last == '.' || char.IsWhiteSpace(last)) return false;
         if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
-        return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        return !IsWindowsReservedName(trimmed);
+    }
+
+    private static bool IsWindowsReservedName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string baseName = (dot >= 0 ? name.Substring(0, dot) : name).TrimEnd(' ', '.');
+        return WindowsReservedNames.Contains(baseName);
     }
 
     /// <summary>

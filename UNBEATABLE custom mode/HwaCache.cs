@@ -24,7 +24,7 @@ public static class HwaCacheStore
 {
     public const string CacheFileName = ".hwa-cache";
 
-    public static Dictionary<string, HwaCacheEntry> Load(string outDir, string expectedVersion)
+    public static Dictionary<string, HwaCacheEntry> Load(string outDir, string expectedVersion, Action<string> onWarning = null)
     {
         var entries = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(outDir) || expectedVersion == null) return entries;
@@ -48,7 +48,7 @@ public static class HwaCacheStore
                 if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
 
                 if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) continue;
-                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) continue;
+                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) || ticks < 0) continue;
 
                 entries[parts[0]] = new HwaCacheEntry
                 {
@@ -61,9 +61,10 @@ public static class HwaCacheStore
                 };
             }
         }
-        catch
+        catch (Exception ex)
         {
             entries.Clear();
+            onWarning?.Invoke($"failed to read '{CacheFileName}' ({ex.Message}) - will re-convert charts.");
         }
 
         return entries;
@@ -215,7 +216,7 @@ public static class HwaCacheStore
         string cachePath = Path.Combine(outDir, CacheFileName);
         string tmpPath = cachePath + ".tmp";
         var lines = new List<string> { "#version=" + version };
-        foreach (var e in entries.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Difficulty)).OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
+        foreach (var e in entries.Where(IsValidCacheEntry).OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
         {
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,
@@ -232,8 +233,9 @@ public static class HwaCacheStore
         {
             File.WriteAllLines(tmpPath, lines);
             if (File.Exists(cachePath))
-                File.Delete(cachePath);
-            File.Move(tmpPath, cachePath);
+                File.Replace(tmpPath, cachePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            else
+                File.Move(tmpPath, cachePath);
         }
         finally
         {
@@ -243,4 +245,19 @@ public static class HwaCacheStore
             }
         }
     }
+
+    private static bool IsValidCacheEntry(HwaCacheEntry entry) =>
+        entry != null &&
+        !string.IsNullOrWhiteSpace(entry.Difficulty) &&
+        !string.IsNullOrWhiteSpace(entry.BmsName) &&
+        entry.BmsLength >= 0 &&
+        entry.BmsLastWriteUtcTicks >= 0 &&
+        !ContainsCacheDelimiter(entry.Difficulty) &&
+        !ContainsCacheDelimiter(entry.BmsName) &&
+        !ContainsCacheDelimiter(entry.AudioFileName) &&
+        !ContainsCacheDelimiter(entry.StageCoverFile);
+
+    private static bool ContainsCacheDelimiter(string value) =>
+        !string.IsNullOrEmpty(value) &&
+        (value.IndexOf('|') >= 0 || value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0);
 }

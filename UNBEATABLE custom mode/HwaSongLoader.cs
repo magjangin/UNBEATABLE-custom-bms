@@ -18,6 +18,8 @@ namespace UnbeatableCustomMode;
 /// </summary>
 public static class HwaSongLoader
 {
+    private const int MaxWarningsPerChart = 20;
+
     private sealed class ConversionStats
     {
         public int SongFolders;
@@ -150,7 +152,7 @@ public static class HwaSongLoader
         string audioFileName = Path.GetFileName(audioPath);
         string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : new string[0];
 
-        var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion);
+        var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion, msg => logger.Warning($"'{songName}': {msg}"));
         var nextCache = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
         bool cacheDirty = false;
 
@@ -195,10 +197,27 @@ public static class HwaSongLoader
                     continue;
                 }
 
+                int chartWarnings = 0;
+                int suppressedWarnings = 0;
+                void LogChartWarning(string message)
+                {
+                    if (chartWarnings < MaxWarningsPerChart)
+                    {
+                        chartWarnings++;
+                        logger.Warning(message);
+                    }
+                    else
+                    {
+                        suppressedWarnings++;
+                    }
+                }
+
                 var chart = BmsParser.Parse(bmsPath);
                 var timing = new BmsTiming(chart);
-                var notes = ChartConversion.BuildNotes(chart, timing, songName, logger.Warning);
-                var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, logger.Warning);
+                var notes = ChartConversion.BuildNotes(chart, timing, songName, LogChartWarning);
+                var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, LogChartWarning);
+                if (suppressedWarnings > 0)
+                    logger.Warning($"'{songName}': '{bmsName}' suppressed {suppressedWarnings} additional chart warning(s).");
                 if (notes.Count == 0)
                 {
                     logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (wavDefs={chart.WavDefs.Count}, measures={chart.MaxMeasure + 1}, cellWidth={chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");

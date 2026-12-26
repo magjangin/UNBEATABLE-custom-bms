@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.5.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 91개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.5.1`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 108개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.3.0`)
-- **검증 상태 (`2026-12-24`, 10회차 풀코스 감사 · `v0.4.5`):** Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`), `BmsParser.IsObjectId`의 `params string[]` 매 줄 힙 할당 제거, `ChartConversion.ResolveDifficulty`의 `CultureInfo.InvariantCulture` 명시, `UnbeatableExporter.Export` 직접 호출 시 비유한/음수/`int.MaxValue` 초과 시각·무효 홀드 끝 시각 방어, `Patches.cs` `IsAlive` 예외 격리 및 `Prepare()` 바인드 로그 1회 출력 가드, `Main.cs`/`Patches.cs` 인덱서 프로퍼티 방어(`GetIndexParameters().Length == 0`), `.gitignore`에 `*.tmp` 추가. xUnit 87개 통과 및 3개 프로젝트 경고 0개 빌드 확인(게임 미실행). 직전 `v0.4.4`(`2026-12-23`): `#WAVCMD`·`#WAVVOL`·`#WAVPAN`·`#BPMMAX`·`#BPMMIN` 제외. 직전 `v0.4.3`(`2026-12-22`): 게임(2.7.1) 실행에서 `ForceLoadCustomSongsPatch bound` 로그·샘플 곡 변환·오류 없음 확인. 곡 선택 화면 표시와 플레이는 미확인.
+- **검증 상태 (`2026-12-26`, 10회차 심층 풀코스 감사 · `v0.5.1`):** Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`), `ChartConversion.IsValidSongFolderName`의 Windows 예약 장치명(`CON`/`PRN`/`AUX`/`NUL`/`COM1`–`COM9`/`LPT1`–`LPT9`, 확장자 포함)·끝 점/공백 거부 및 `BuildNotes`/`CollectChannel18Events` 중복 딕셔너리 조회 축소, `Patches.cs` `Prefix`의 파괴된 Unity 싱글턴(`IsAlive(current)`) 오차단 방어 및 `ResolveProperty` `AmbiguousMatchException` 격리, `UnbeatableExporter.Export`의 `SideIndex` 범위 가드 및 `File.Replace` 원자적 교체, `HwaCache.cs`의 `File.Replace` 원자적 교체·음수 `BmsLastWriteUtcTicks` 거부·구분자/개행(`|`, `\r`, `\n`) 주입 방어·`Load` 경고 콜백 추가, `HwaSongLoader.cs`의 캐시 읽기 경고 전달 및 차트당 경고 스로틀링(20건). xUnit 108개 통과 및 3개 프로젝트 Release 빌드 확인(게임 미실행). 직전 `v0.5.0`(`2026-12-26`): 게임 실행에서 `ForceLoadCustomSongsPatch bound` 1회 출력·곡 1개 변환(99노트, 실패 0, 206ms) 확인. 직전 `v0.4.5`(`2026-12-24`): `IsObjectId` 정적 배열·`InvariantCulture`·`IsAlive` 격리·`_boundLogged` 1회 가드·인덱서 방어.
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 

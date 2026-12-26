@@ -1206,4 +1206,129 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal("Normal", entry.Difficulty);
         Assert.Equal(42, entry.BmsLength);
     }
+
+    [Theory]
+    [InlineData("CON")]
+    [InlineData("prn")]
+    [InlineData("AUX")]
+    [InlineData("nul")]
+    [InlineData("COM1")]
+    [InlineData("LPT9")]
+    [InlineData("CON.png")]
+    [InlineData("nul.txt")]
+    [InlineData("Song.")]
+    [InlineData("Song ")]
+    public void IsValidSongFolderName_RejectsWindowsReservedNamesAndTrailingDotOrSpace(string name)
+    {
+        Assert.False(ChartConversion.IsValidSongFolderName(name));
+    }
+
+    [Theory]
+    [InlineData("CON1", true)]
+    [InlineData("CONSOLE", true)]
+    public void IsValidSongFolderName_AllowsNonReservedPrefixNames(string name, bool expected)
+    {
+        Assert.Equal(expected, ChartConversion.IsValidSongFolderName(name));
+    }
+
+    [Theory]
+    [InlineData("CON.png")]
+    [InlineData("nul.PNG")]
+    public void ResolveStageCoverFileName_RejectsWindowsReservedPngNames(string input)
+    {
+        Assert.Null(ChartConversion.ResolveStageCoverFileName(input));
+    }
+
+    [Fact]
+    public void HwaCache_Load_RejectsNegativeTicksAndReportsReadErrorViaCallback()
+    {
+        string dir = Path.Combine(_tempDir, "NegativeTicksAndWarning");
+        Directory.CreateDirectory(dir);
+        string cachePath = Path.Combine(dir, HwaCacheStore.CacheFileName);
+        File.WriteAllLines(cachePath, new[]
+        {
+            "#version=" + ModMetadata.CacheFormatVersion,
+            "Normal|chart.bms|10|-5|music.ogg|",
+            "Hard|hard.bms|512|123456|music.ogg|",
+        });
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        Assert.False(loaded.ContainsKey("Normal"));
+        Assert.True(loaded.ContainsKey("Hard"));
+
+        string warning = null;
+        using (new FileStream(cachePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var lockedLoaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion, msg => warning = msg);
+            Assert.Empty(lockedLoaded);
+        }
+
+        Assert.NotNull(warning);
+        Assert.Contains(HwaCacheStore.CacheFileName, warning);
+    }
+
+    [Fact]
+    public void HwaCache_Save_SkipsDelimiterAndNewlineInjectionAndAtomicallyReplaces()
+    {
+        string dir = Path.Combine(_tempDir, "DelimiterCache");
+        Directory.CreateDirectory(dir);
+
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "v1.bms", BmsLength = 10, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+        });
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Bad|Diff", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Normal", BmsName = "a\nb.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Easy", BmsName = "e.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "m|usic.ogg" },
+            new HwaCacheEntry { Difficulty = "Star", BmsName = "s.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg", StageCoverFile = "a\r\nb.png" },
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "v2.bms", BmsLength = 20, BmsLastWriteUtcTicks = 2, AudioFileName = "music.ogg" },
+        });
+
+        Assert.False(File.Exists(Path.Combine(dir, HwaCacheStore.CacheFileName + ".tmp")));
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        var entry = Assert.Single(loaded.Values);
+        Assert.Equal("v2.bms", entry.BmsName);
+        Assert.Equal(20, entry.BmsLength);
+    }
+
+    [Fact]
+    public void Export_DirectCall_SkipsInvalidSideIndexAndAtomicallyReplacesExistingTxt()
+    {
+        var chart = new BmsChart { Title = "ReplaceTest", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        string outDir = Path.Combine(_tempDir, "ReplaceSong");
+
+        UnbeatableExporter.Export(
+            chart,
+            timing,
+            new List<OutNote> { new() { TimeMs = 1000.0, HeightIndex = 0, SideIndex = 0 } },
+            new List<(double, bool)>(),
+            outDir,
+            "music.ogg",
+            "Hard",
+            "Tester");
+
+        UnbeatableExporter.Export(
+            chart,
+            timing,
+            new List<OutNote>
+            {
+                new() { TimeMs = 500.0, HeightIndex = 0, SideIndex = 2 }, // invalid side index
+                new() { TimeMs = 2000.0, HeightIndex = 0, SideIndex = 0 },
+            },
+            new List<(double, bool)>(),
+            outDir,
+            "music.ogg",
+            "Hard",
+            "Tester");
+
+        string txtPath = Path.Combine(outDir, "Hard.txt");
+        Assert.False(File.Exists(txtPath + ".tmp"));
+        string[] lines = File.ReadAllLines(txtPath);
+        string[] hitObjects = lines[(Array.IndexOf(lines, "[HitObjects]") + 1)..];
+        var onlyLine = Assert.Single(hitObjects);
+        Assert.StartsWith("200,192,2000,1,0,", onlyLine);
+    }
 }

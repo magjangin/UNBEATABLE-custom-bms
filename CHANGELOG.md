@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
+패치 버전 업: 10회차 심층 풀코스 감사 — Windows 예약명/끝 점·공백 방어, `File.Replace` 원자적 교체, 파괴 싱글턴 오차단 방어, 캐시 무결성·경고 스로틀링 강화.
+
+### Fixed
+- `ChartConversion.cs`: `IsValidSongFolderName`이 Windows 예약 장치명(`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, 확장자 포함)과 끝 점(`.`)·끝 공백을 거부하도록 보강(결과적으로 `ResolveStageCoverFileName` 및 CLI `--difficulty`도 동일 보호).
+- `Patches.cs`: `Prefix`에서 파괴된 Unity 싱글턴(`!IsAlive(current)`)이 남아 있을 때 새 생존 `ArcadeSongDatabase` 활성화를 오차단하지 않도록 `IsAlive(current)` 검사로 변경하고, `SelectableCategories`/`Instance` 프로퍼티 조회에 `AmbiguousMatchException` 격리 헬퍼(`ResolveProperty`) 추가.
+- `UnbeatableExporter.cs`: `Export` 직접 호출 시 잘못된 `SideIndex`(0/1 외)를 건너뛰어 `currentSide` 상태 오염을 차단하고, 기존 `.txt` 교체 시 `File.Delete`+`File.Move` 대신 `File.Replace(..., ignoreMetadataErrors: true)` 원자적 교체 사용.
+- `HwaCache.cs`: 기존 `.hwa-cache` 교체 시 `File.Replace(..., ignoreMetadataErrors: true)` 원자적 교체 사용, `Load`에서 음수 `BmsLastWriteUtcTicks` 거부 및 선택적 `onWarning` 콜백으로 예외 메시지 전달, `Save`에서 `|`·`\r`·`\n` 구분자/개행이 포함된 엔트리 건너뛰기.
+- `HwaSongLoader.cs`: `HwaCacheStore.Load`의 읽기 오류를 경고 로그로 전달하고, 비정상 BMS에서 대량 경고가 발생해도 시작이 지연되지 않도록 차트당 경고 20건 스로틀링 및 억제 건수 요약 출력 추가.
+
+### Changed
+- `ChartConversion.cs`: `BuildNotes` 및 `CollectChannel18Events`에서 마디별 `ContainsKey`를 `TryGetValue`로 교체하고 `chans.ContainsKey(channel)` 선검사로 불필요한 중복 딕셔너리 조회 축소.
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.5.1`.
+- `UNBEATABLE.Tests`: Windows 예약명/끝 점·공백 거부 및 허용 접두명, 예약명 `.png` `#STAGEFILE` 거부, 음수 `BmsLastWriteUtcTicks`/잠긴 캐시 경고 콜백, 캐시 구분자·개행 주입 방어/원자적 교체, `SideIndex` 가드/`Export` 원자적 교체 단위 테스트 추가(총 108개).
+
+### Verification
+- Steam Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`). xUnit 108개 통과 및 모드(`net472`), CLI(`net10.0`), 테스트(`net8.0`) Release 빌드 확인(게임 미실행).
+
 ## [0.5.0] - 2026-12-26
 
 마이너 버전 업: 10회차 풀코스 감사 — 진단 피드백 명확화·비유한 타이밍/캐시 경계값 보강.

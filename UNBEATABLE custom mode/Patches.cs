@@ -50,15 +50,15 @@ public static class ForceLoadCustomSongsPatch
         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
         CustomCategoryFieldCandidates);
 
-    private static readonly PropertyInfo SelectableCategoriesProperty =
-        DatabaseType?.GetProperty(
-            "SelectableCategories",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly PropertyInfo SelectableCategoriesProperty = ResolveProperty(
+        DatabaseType,
+        "SelectableCategories",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-    private static readonly PropertyInfo InstanceProperty =
-        DatabaseType?.GetProperty(
-            "Instance",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly PropertyInfo InstanceProperty = ResolveProperty(
+        DatabaseType,
+        "Instance",
+        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
     private static bool _boundLogged;
 
@@ -103,7 +103,7 @@ public static class ForceLoadCustomSongsPatch
     {
         if (!IsAlive(__instance)) return;
         object current = GetSingleton();
-        if (current != null && !ReferenceEquals(current, __instance)) return;
+        if (IsAlive(current) && !ReferenceEquals(current, __instance)) return;
 
         try
         {
@@ -180,6 +180,19 @@ public static class ForceLoadCustomSongsPatch
             return InstanceProperty.GetValue(null);
         }
         catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
+    {
+        if (type == null) return null;
+        try
+        {
+            return type.GetProperty(name, flags);
+        }
+        catch (AmbiguousMatchException)
         {
             return null;
         }

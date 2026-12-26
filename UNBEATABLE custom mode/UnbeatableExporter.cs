@@ -141,6 +141,7 @@ public static class UnbeatableExporter
 
             var note = entry.Note;
             if (note.HeightIndex < 0 || note.HeightIndex >= XForHeight.Length) continue;
+            if (note.SideIndex != 0 && note.SideIndex != 1) continue;
             if (note.EndTimeMs.HasValue && (!IsExportableTime(note.EndTimeMs.Value) || note.EndTimeMs.Value <= note.TimeMs))
                 continue;
 
@@ -176,8 +177,9 @@ public static class UnbeatableExporter
         {
             File.WriteAllText(tmpPath, sb.ToString(), Utf8NoBom);
             if (File.Exists(txtPath))
-                File.Delete(txtPath);
-            File.Move(tmpPath, txtPath);
+                File.Replace(tmpPath, txtPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            else
+                File.Move(tmpPath, txtPath);
         }
         finally
         {
