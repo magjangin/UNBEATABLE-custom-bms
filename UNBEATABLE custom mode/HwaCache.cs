@@ -84,14 +84,19 @@ public static class HwaCacheStore
     /// </summary>
     public static List<string> SelectOrphanedSongFolders(IEnumerable<string> customSongDirs, IEnumerable<string> liveSongNames)
     {
+        var orphans = new List<string>();
+        if (customSongDirs == null) return orphans;
+
         var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in liveSongNames)
+        if (liveSongNames != null)
         {
-            if (!string.IsNullOrEmpty(name))
-                live.Add(name);
+            foreach (var name in liveSongNames)
+            {
+                if (!string.IsNullOrEmpty(name))
+                    live.Add(name);
+            }
         }
 
-        var orphans = new List<string>();
         foreach (var dir in customSongDirs)
         {
             if (string.IsNullOrWhiteSpace(dir)) continue;
@@ -213,6 +218,8 @@ public static class HwaCacheStore
 
     public static void Save(string outDir, string version, IEnumerable<HwaCacheEntry> entries)
     {
+        if (string.IsNullOrWhiteSpace(outDir) || version == null || entries == null) return;
+
         string cachePath = Path.Combine(outDir, CacheFileName);
         string tmpPath = cachePath + ".tmp";
         var lines = new List<string> { "#version=" + version };

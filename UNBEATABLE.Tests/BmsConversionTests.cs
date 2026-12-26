@@ -1331,4 +1331,109 @@ public sealed class BmsConversionTests : IDisposable
         var onlyLine = Assert.Single(hitObjects);
         Assert.StartsWith("200,192,2000,1,0,", onlyLine);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parser_DecodesUtf32BomBmsFiles(bool bigEndian)
+    {
+        string bms = "#TITLE 유니코드32\r\n#ARTIST 화영왕\r\n#BPM 170\r\n#WAV01 Default.wav\r\n#00011:0100\r\n";
+        Encoding enc = new UTF32Encoding(bigEndian: bigEndian, byteOrderMark: true);
+        string filePath = Path.Combine(_tempDir, bigEndian ? "utf32be.bms" : "utf32le.bms");
+        File.WriteAllText(filePath, bms, enc);
+
+        var chart = BmsParser.Parse(filePath);
+
+        Assert.Equal("유니코드32", chart.Title);
+        Assert.Equal("화영왕", chart.Artist);
+        Assert.Equal(170.0, chart.InitialBpm, 3);
+        Assert.Equal("Default.wav", chart.WavDefs["01"]);
+    }
+
+    [Theory]
+    [InlineData("CONIN$")]
+    [InlineData("CONOUT$")]
+    [InlineData("conin$.png")]
+    [InlineData("CONOUT$.txt")]
+    public void IsValidSongFolderName_RejectsConinAndConout(string name)
+    {
+        Assert.False(ChartConversion.IsValidSongFolderName(name));
+    }
+
+    [Theory]
+    [InlineData("CONIN$.png")]
+    [InlineData("conout$.PNG")]
+    public void ResolveStageCoverFileName_RejectsConinAndConoutPng(string input)
+    {
+        Assert.Null(ChartConversion.ResolveStageCoverFileName(input));
+    }
+
+    [Theory]
+    [InlineData("music.OGG", true, false)]
+    [InlineData("bgm.mp3", true, false)]
+    [InlineData("song.Wav", true, false)]
+    [InlineData("chart.BMS", false, true)]
+    [InlineData("chart.bme", false, true)]
+    [InlineData("chart.BML", false, true)]
+    [InlineData("notes.txt", false, false)]
+    [InlineData("", false, false)]
+    [InlineData(null, false, false)]
+    public void ChartConversion_ExtensionHelpers_MatchCaseInsensitively(string path, bool isAudio, bool isBms)
+    {
+        Assert.Equal(isAudio, ChartConversion.IsAudioFile(path));
+        Assert.Equal(isBms, ChartConversion.IsBmsFile(path));
+    }
+
+    [Fact]
+    public void ChartConversion_NullSafetyHelpers_DoNotThrow()
+    {
+        Assert.Null(ChartConversion.SelectAudioFile(null));
+        Assert.Null(ChartConversion.FindStageCover(null, new[] { "cover.png" }));
+        Assert.Null(ChartConversion.FindStageCover(_tempDir, null));
+        Assert.Empty(ChartConversion.SelectStaleChartFiles(null, null));
+        Assert.Empty(ChartConversion.SelectStaleChartFiles(new[] { Path.Combine(_tempDir, "Hard.txt") }, null).Skip(1));
+        Assert.False(ChartConversion.KeepsPreviousChart(null, new HashSet<string> { "Hard" }));
+        Assert.Equal(string.Empty, ChartConversion.StripHoldEndSuffix(null));
+    }
+
+    [Fact]
+    public void HwaCache_NullSafety_SelectOrphanedSongFoldersAndSave()
+    {
+        Assert.Empty(HwaCacheStore.SelectOrphanedSongFolders(null, null));
+
+        string dir = Path.Combine(_tempDir, "NullSaveCache");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 10, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+        });
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, null);
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        Assert.Single(loaded);
+        Assert.Equal("a.bms", loaded["Hard"].BmsName);
+
+        var orphans = HwaCacheStore.SelectOrphanedSongFolders(new[] { dir }, null);
+        Assert.Equal(new[] { dir }, orphans);
+    }
+
+    [Fact]
+    public void Export_DirectCall_SkipsHoldNoteWithoutEndTime()
+    {
+        var chart = new BmsChart { Title = "MissingHoldEnd", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        var notes = new List<OutNote>
+        {
+            new() { TimeMs = 1000.0, HeightIndex = 0, SideIndex = 0, IsHoldType = true, EndTimeMs = null },
+            new() { TimeMs = 2000.0, HeightIndex = 1, SideIndex = 0, IsHoldType = false, EndTimeMs = null },
+        };
+
+        string outDir = Path.Combine(_tempDir, "MissingHoldEndSong");
+        UnbeatableExporter.Export(chart, timing, notes, new List<(double, bool)>(), outDir, "music.ogg", "Hard", "Tester");
+
+        string[] lines = File.ReadAllLines(Path.Combine(outDir, "Hard.txt"));
+        string[] hitObjects = lines[(Array.IndexOf(lines, "[HitObjects]") + 1)..];
+        var onlyLine = Assert.Single(hitObjects);
+        Assert.StartsWith("300,192,2000,1,0,", onlyLine);
+    }
 }

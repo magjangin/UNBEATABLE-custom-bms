@@ -32,13 +32,14 @@ public static class ChartConversion
     // the game's Mono runtime emitting/JIT-ing the compiled matcher costs more startup time than it saves.
     private static readonly Regex DifficultyWordRegex = new(
         @"(?<![A-Za-z0-9])(Beginner|Easy|Normal|Hard|UNBEATABLE|Expert|Star)(?![A-Za-z0-9])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly char[] PathSeparators = { '/', '\\' };
 
     private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
@@ -70,6 +71,32 @@ public static class ChartConversion
         { "Brawl",     (false, 0, true) },
     };
 
+    public static bool IsAudioFile(string path) => HasExtension(path, AudioExtensions);
+
+    public static bool IsBmsFile(string path) => HasExtension(path, BmsExtensions);
+
+    private static bool HasExtension(string path, string[] extensions)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        for (int i = 0; i < extensions.Length; i++)
+        {
+            if (path.EndsWith(extensions[i], StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static int GetAudioExtensionRank(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return AudioExtensions.Length;
+        for (int i = 0; i < AudioExtensions.Length; i++)
+        {
+            if (path.EndsWith(AudioExtensions[i], StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return AudioExtensions.Length;
+    }
+
     /// <summary>
     /// Selects the song's BGM file from a directory's file list.
     /// Prefers music.* &gt; bgm.* &gt; song.* &gt; audio.* (with .ogg &gt; .mp3 &gt; .wav),
@@ -77,18 +104,29 @@ public static class ChartConversion
     /// </summary>
     public static string SelectAudioFile(IEnumerable<string> songFiles)
     {
+        if (songFiles == null) return null;
+
         var audioFiles = songFiles
-            .Where(f => AudioExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Where(IsAudioFile)
             .ToList();
 
         if (audioFiles.Count == 0) return null;
 
         foreach (var preferredStem in PreferredAudioStems)
         {
-            string match = audioFiles
-                .Where(f => Path.GetFileNameWithoutExtension(f).Equals(preferredStem, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => Array.IndexOf(AudioExtensions, Path.GetExtension(f).ToLowerInvariant()))
-                .FirstOrDefault();
+            string match = null;
+            int bestRank = int.MaxValue;
+            foreach (var f in audioFiles)
+            {
+                if (!Path.GetFileNameWithoutExtension(f).Equals(preferredStem, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                int rank = GetAudioExtensionRank(f);
+                if (rank < bestRank)
+                {
+                    bestRank = rank;
+                    match = f;
+                }
+            }
 
             if (match != null) return match;
         }
@@ -424,6 +462,8 @@ public static class ChartConversion
     /// </summary>
     public static string FindStageCover(string songDir, IEnumerable<string> stageCoverFileNames)
     {
+        if (string.IsNullOrWhiteSpace(songDir) || stageCoverFileNames == null) return null;
+
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
@@ -442,14 +482,19 @@ public static class ChartConversion
     /// </summary>
     public static List<string> SelectStaleChartFiles(IEnumerable<string> existingOutFiles, IEnumerable<string> liveDifficulties)
     {
+        var stale = new List<string>();
+        if (existingOutFiles == null) return stale;
+
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var difficulty in liveDifficulties)
+        if (liveDifficulties != null)
         {
-            if (!string.IsNullOrEmpty(difficulty))
-                keep.Add(difficulty + ".txt");
+            foreach (var difficulty in liveDifficulties)
+            {
+                if (!string.IsNullOrEmpty(difficulty))
+                    keep.Add(difficulty + ".txt");
+            }
         }
 
-        var stale = new List<string>();
         foreach (var path in existingOutFiles)
         {
             if (string.IsNullOrEmpty(path) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
@@ -465,7 +510,7 @@ public static class ChartConversion
     /// </summary>
     public static bool KeepsPreviousChart(IEnumerable<string> existingOutFiles, ICollection<string> preservedDifficulties)
     {
-        if (preservedDifficulties == null || preservedDifficulties.Count == 0) return false;
+        if (existingOutFiles == null || preservedDifficulties == null || preservedDifficulties.Count == 0) return false;
 
         foreach (var path in existingOutFiles)
         {
@@ -501,6 +546,8 @@ public static class ChartConversion
 
     public static string StripHoldEndSuffix(string name)
     {
+        if (string.IsNullOrEmpty(name)) return string.Empty;
+
         if (name.EndsWith(" end", StringComparison.OrdinalIgnoreCase))
             return name.Substring(0, name.Length - " end".Length).Trim();
 

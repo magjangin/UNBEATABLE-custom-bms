@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
+패치 버전 업: 10회차 심층 풀코스 감사 — UTF-32 BOM 선감지, 정규식 타임아웃, `CONIN$`/`CONOUT$` 예약명·null 안전성, 무할당 확장자 판별, 홀드/리플렉션 경계값 방어.
+
+### Fixed
+- `BmsParser.cs`: `DecodeBmsBytes`에서 4바이트 UTF-32 LE(`FF FE 00 00`)·BE(`00 00 FE FF`) BOM을 2바이트 UTF-16 BOM보다 먼저 판별하도록 수정해 UTF-32 LE BMS 파일이 UTF-16 LE로 오디코딩되던 문제 해결.
+- `ChartConversion.cs`: `DifficultyWordRegex`에 `250ms` 타임아웃을 명시하고, `WindowsReservedNames`에 `CONIN$`/`CONOUT$`를 추가하며, `SelectAudioFile`/`FindStageCover`/`SelectStaleChartFiles`/`KeepsPreviousChart`/`StripHoldEndSuffix`에 null·공백 안전 가드 추가.
+- `HwaSongLoader.cs`: `ConvertOne`에서 경로 끝 구분자를 정리한 뒤 `ChartConversion.IsValidSongFolderName`으로 폴더명을 검증하고 비정상/예약 폴더는 경고 후 건너뛰도록 방어.
+- `UnbeatableExporter.cs`: `Export` 직접 호출 시 `IsHoldType == true`이면서 `EndTimeMs == null`인 불완전 홀드 노트를 건너뛰도록 방어.
+- `HwaCache.cs`: `SelectOrphanedSongFolders`와 `Save`에 null 인자 안전 가드 추가(기존 캐시 파일 보존).
+- `Main.cs`: `TryEnableUnlockAll`의 `GetProperty` 호출을 후보별 `try/catch (AmbiguousMatchException)`으로 격리해 첫 후보가 모호해도 후속 후보 탐색을 계속하도록 수정.
+
+### Changed
+- `ChartConversion.cs` / `HwaSongLoader.cs`: `IsAudioFile`/`IsBmsFile` 무할당(`EndsWith`, `StringComparison.OrdinalIgnoreCase`) 헬퍼를 도입하고 `SelectAudioFile`·`ConvertOne`·`PruneStaleAudio`의 파일별 `Path.GetExtension().ToLowerInvariant()` 문자열 할당 및 LINQ 오버헤드 제거.
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.5.2`.
+- `UNBEATABLE.Tests`: UTF-32 LE/BE BOM 디코딩, `CONIN$`/`CONOUT$` 예약명·커버 거부, 확장자 헬퍼 대소문자/null·빈값, `ChartConversion`/`HwaCache` null 안전성, `EndTimeMs` 없는 홀드 노트 스킵 회귀 테스트 20건 추가(총 128개).
+
+### Verification
+- Steam Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`). xUnit 128개 통과 및 모드(`net472`), CLI(`net10.0`), 테스트(`net8.0`) Release 빌드 경고/오류 0개 확인(게임 미실행).
+
 ## [0.5.1] - 2026-12-26
 
 패치 버전 업: 10회차 심층 풀코스 감사 — Windows 예약명/끝 점·공백 방어, `File.Replace` 원자적 교체, 파괴 싱글턴 오차단 방어, 캐시 무결성·경고 스로틀링 강화.

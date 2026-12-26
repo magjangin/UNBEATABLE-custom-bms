@@ -142,6 +142,7 @@ public static class UnbeatableExporter
             var note = entry.Note;
             if (note.HeightIndex < 0 || note.HeightIndex >= XForHeight.Length) continue;
             if (note.SideIndex != 0 && note.SideIndex != 1) continue;
+            if (note.IsHoldType && !note.EndTimeMs.HasValue) continue;
             if (note.EndTimeMs.HasValue && (!IsExportableTime(note.EndTimeMs.Value) || note.EndTimeMs.Value <= note.TimeMs))
                 continue;
 

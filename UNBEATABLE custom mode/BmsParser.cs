@@ -127,6 +127,8 @@ public static class BmsParser
         return DecodeBmsBytes(bytes);
     }
 
+    private static readonly Encoding Utf32BigEndian = new UTF32Encoding(bigEndian: true, byteOrderMark: false);
+
     public static string DecodeBmsBytes(byte[] bytes)
     {
         if (bytes == null || bytes.Length == 0) return string.Empty;
@@ -134,6 +136,17 @@ public static class BmsParser
         if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
         {
             return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        }
+
+        // Check 4-byte UTF-32 BOMs before 2-byte UTF-16 BOMs because UTF-32 LE starts with FF FE 00 00.
+        if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
+        {
+            return Encoding.UTF32.GetString(bytes, 4, bytes.Length - 4);
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+        {
+            return Utf32BigEndian.GetString(bytes, 4, bytes.Length - 4);
         }
 
         if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)

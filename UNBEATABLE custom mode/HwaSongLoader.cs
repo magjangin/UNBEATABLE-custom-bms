@@ -125,11 +125,17 @@ public static class HwaSongLoader
 
     private static void ConvertOne(string songDir, string customSongsRoot, ConversionStats stats, MelonLogger.Instance logger)
     {
-        string songName = Path.GetFileName(songDir);
+        string songName = Path.GetFileName(songDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (!ChartConversion.IsValidSongFolderName(songName))
+        {
+            logger.Warning($"Skipping folder '{songName}' - invalid or reserved Windows folder name.");
+            return;
+        }
+
         string[] songFiles = Directory.GetFiles(songDir);
 
         var bmsPaths = songFiles
-            .Where(f => ChartConversion.BmsExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Where(ChartConversion.IsBmsFile)
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (bmsPaths.Count == 0)
@@ -327,8 +333,7 @@ public static class HwaSongLoader
     {
         foreach (var existing in existingOutFiles)
         {
-            string ext = Path.GetExtension(existing).ToLowerInvariant();
-            if (!ChartConversion.AudioExtensions.Contains(ext)) continue;
+            if (!ChartConversion.IsAudioFile(existing)) continue;
 
             string fileName = Path.GetFileName(existing);
             if (string.Equals(fileName, activeAudioFileName, StringComparison.OrdinalIgnoreCase)) continue;

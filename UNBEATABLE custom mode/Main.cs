@@ -78,7 +78,15 @@ public class UnbeatableModEntry : MelonMod
                     return;
                 }
 
-                PropertyInfo prop = progressionType.GetProperty(name, flags);
+                PropertyInfo prop = null;
+                try
+                {
+                    prop = progressionType.GetProperty(name, flags);
+                }
+                catch (AmbiguousMatchException)
+                {
+                    continue;
+                }
                 if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0)
                 {
                     prop.SetValue(null, true);
