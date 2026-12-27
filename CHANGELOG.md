@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-27
+
 ### Fixed
 - `BmsParser.cs`: 다른 프로그램이 쓰기로 열어 둔 BMS를 못 읽던 문제. 편집기를 켜 둔 채 곡을 고르면 "다른 프로세스에서 사용 중"으로 변환이 실패했습니다(게임·CLI 공통).
 - `UNBEATABLE.Tests`: 회귀 테스트 1건 추가(총 136개).
