@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-27
+
+### Fixed
+- `LegacyTextDecoder.cs`(신규)·`BmsParser.cs`: UTF-8이 아닌 BMS를 게임 안에서 읽지 못하던 문제. 게임의 Mono에는 `I18N.CJK.dll`이 없어 `Encoding.GetEncoding("shift_jis")`가 `NotSupportedException`이고(게임 폴더의 Mono 엔진만 띄워 확인), 그래서 UTF-8로 깨진 채 읽었습니다. 이제 Windows의 `MultiByteToWideChar`로 읽습니다.
+- 한국어(CP949) BMS를 반각 가타카나로 읽던 문제(게임·CLI 공통). 두 인코딩 중 그 언어에 자연스러운 쪽을 고릅니다. 몇 바이트만 깨진 UTF-8 파일은 UTF-8로 읽습니다.
+
+### Changed
+- `ModMetadata.cs` / `BmsToUnbeatable.csproj`: `0.5.3`.
+- `UNBEATABLE.Tests`: 회귀 테스트 7건 추가(총 135개).
+
+### Verification
+- 곡 제목 52개를 여섯 인코딩으로 저장해 원문과 대조(모두 일치), 깨뜨린 채보 416,000회에서 예외 0. Release 빌드 경고 0 / 오류 0.
+
 ## [0.5.2] - 2026-12-26
 
 패치 버전 업: 10회차 심층 풀코스 감사 — UTF-32 BOM 선감지, 정규식 타임아웃, `CONIN$`/`CONOUT$` 예약명·null 안전성, 무할당 확장자 판별, 홀드/리플렉션 경계값 방어.
