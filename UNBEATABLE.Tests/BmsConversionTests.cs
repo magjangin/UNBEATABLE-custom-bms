@@ -56,6 +56,16 @@ public sealed class BmsConversionTests : IDisposable
     }
 
     [Fact]
+    public void Parse_ReadsChartWhileAnotherProgramKeepsItOpen()
+    {
+        string path = Path.Combine(_tempDir, "open.bms");
+        File.WriteAllText(path, "#TITLE 봄날\n#BPM 150\n");
+        using var editor = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        Assert.Equal("봄날", BmsParser.Parse(path).Title);
+        Assert.StartsWith("#TITLE 봄날", BmsParser.ReadBmsText(path));
+    }
+
+    [Fact]
     public void Export_EmptyTitle_FallsBackToSongFolderName()
     {
         var chart = new BmsChart { Title = "   ", Artist = "Artist", InitialBpm = 120 };

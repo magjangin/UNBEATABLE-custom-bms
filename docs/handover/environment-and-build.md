@@ -4,7 +4,7 @@
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 135개 테스트)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 136개 테스트)
 - **버전:** `0.5.3` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
 - **버전 정책:** 버그 수정·업데이트 내성·최적화는 패치, 새 기능은 마이너를 올린다. 패치 번호가 10을 넘어가도 마이너를 올린다(`v0.2.22` → `v0.3.0`). `v0.4.0`은 고아 곡 정리(`PruneOrphanedSongs`)라는 새 기능 때문에 마이너를 올렸다.
 - **솔루션:** `UNBEATABLE custom mode.slnx`
