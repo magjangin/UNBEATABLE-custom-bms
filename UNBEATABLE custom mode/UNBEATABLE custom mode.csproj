@@ -65,6 +65,7 @@
     <Compile Include="Polyfills.cs" />
     <Compile Include="BmsChart.cs" />
     <Compile Include="BmsParser.cs" />
+    <Compile Include="LegacyTextDecoder.cs" />
     <Compile Include="BmsTiming.cs" />
     <Compile Include="UnbeatableExporter.cs" />
     <Compile Include="ChartConversion.cs" />

@@ -326,6 +326,30 @@ public sealed class BmsConversionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(949, "봄날")]
+    [InlineData(949, "하얀 그리움")]
+    [InlineData(949, "ㅋㅋㅋ 노래")]
+    [InlineData(932, "あ")]
+    [InlineData(932, "どりーむもーど")]
+    [InlineData(932, "桜の季節")]
+    public void Parser_PicksKoreanOrJapaneseByContent(int codePage, string title)
+    {
+        string filePath = Path.Combine(_tempDir, "legacy.bms");
+        File.WriteAllBytes(filePath, Encoding.GetEncoding(codePage).GetBytes("#TITLE " + title + "\r\n#BPM 150\r\n"));
+
+        Assert.Equal(title, BmsParser.Parse(filePath).Title);
+    }
+
+    [Fact]
+    public void Parser_KeepsDamagedUtf8Readable()
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes("#TITLE 하얀 그리움과 봄날의 노래\n#ARTIST 화영왕");
+        bytes[^1] = 0x20;
+
+        Assert.Contains("하얀 그리움과 봄날의 노래", BmsParser.DecodeBmsBytes(bytes));
+    }
+
+    [Theory]
     [InlineData("song Hard 2026.bms", "Hard")]
     [InlineData("song [Easy] 99.bms", "Easy")]
     [InlineData("song_Expert_2026.bms", "UNBEATABLE")]

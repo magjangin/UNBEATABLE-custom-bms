@@ -11,12 +11,6 @@ public static class BmsParser
     private static readonly string[] WavCommandNames = { "CMD", "VOL", "PAN" };
     private static readonly string[] BpmCommandNames = { "MAX", "MIN" };
 
-    // Resolved on first use, not in the type initializer, so a host that registers
-    // CodePagesEncodingProvider (CLI, tests) has done so by then. Cached either way: the game's Mono
-    // ships no I18N.CJK.dll, so the lookup most likely throws there, and paying that exception again
-    // for every Shift-JIS chart buys nothing. Value is null when the runtime has no Shift-JIS.
-    private static readonly Lazy<Encoding> ShiftJis = new(ResolveShiftJis);
-
     // Interned "00".."99" channel keys: measure lines are 90%+ of a BMS file, so this removes one
     // string allocation per line and lets the per-measure channel dictionaries share key instances.
     private static readonly string[] NumericChannels = CreateNumericChannels();
@@ -118,7 +112,7 @@ public static class BmsParser
     }
 
     /// <summary>
-    /// Detects UTF-8 BOM or valid strict UTF-8 before falling back to Shift-JIS so UTF-8 BMS files
+    /// Detects UTF-8 BOM or valid strict UTF-8 before falling back to Shift-JIS / CP949 so UTF-8 BMS files
     /// (e.g. Korean or UTF-8 Japanese metadata/WAV names) are not mojibaked.
     /// </summary>
     public static string ReadBmsText(string path)
@@ -164,8 +158,7 @@ public static class BmsParser
         if (IsValidUtf8(bytes))
             return Encoding.UTF8.GetString(bytes);
 
-        Encoding shiftJis = ShiftJis.Value;
-        return shiftJis != null ? shiftJis.GetString(bytes) : Encoding.UTF8.GetString(bytes);
+        return LegacyTextDecoder.Decode(bytes, preferJapanese: true) ?? Encoding.UTF8.GetString(bytes);
     }
 
     /// <summary>
@@ -212,22 +205,6 @@ public static class BmsParser
         }
 
         return true;
-    }
-
-    private static Encoding ResolveShiftJis()
-    {
-        try
-        {
-            return Encoding.GetEncoding("shift_jis");
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-        catch (NotSupportedException)
-        {
-            return null;
-        }
     }
 
     /// <summary>
