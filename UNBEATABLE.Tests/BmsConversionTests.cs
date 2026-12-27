@@ -560,6 +560,9 @@ public sealed class BmsConversionTests : IDisposable
     {
         Assert.Equal(string.Empty, BmsParser.DecodeBmsBytes(Array.Empty<byte>()));
         Assert.Equal(string.Empty, BmsParser.DecodeBmsBytes(null));
+        // macOS writes Hangul as loose jamo.
+        Assert.Equal("봄날", BmsParser.DecodeBmsBytes(Encoding.UTF8.GetBytes("\u1107\u1169\u11B7\u1102\u1161\u11AF")));
+        Assert.Equal("\ud800x", BmsParser.Compose("\ud800x"));
 
         var chart = BmsParser.ParseContent(null);
         Assert.Equal(130.0, chart.InitialBpm, 3);
@@ -1409,6 +1412,9 @@ public sealed class BmsConversionTests : IDisposable
     [InlineData("chart.BMS", false, true)]
     [InlineData("chart.bme", false, true)]
     [InlineData("chart.BML", false, true)]
+    [InlineData("._chart.bms", false, false)]
+    [InlineData(@"C:\hwa\song\._music.ogg", false, false)]
+    [InlineData(@"C:\hwa\._song\chart.bms", false, true)]
     [InlineData("notes.txt", false, false)]
     [InlineData("", false, false)]
     [InlineData(null, false, false)]

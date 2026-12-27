@@ -78,6 +78,9 @@ public static class ChartConversion
     private static bool HasExtension(string path, string[] extensions)
     {
         if (string.IsNullOrEmpty(path)) return false;
+        // macOS leaves an AppleDouble twin ("._easy.bms", "._music.ogg") next to every file it copies to a USB
+        // drive or network share. It has the real extension and sorts first, so it used to win over the real file.
+        if (Path.GetFileName(path).StartsWith("._", StringComparison.Ordinal)) return false;
         for (int i = 0; i < extensions.Length; i++)
         {
             if (path.EndsWith(extensions[i], StringComparison.OrdinalIgnoreCase))
