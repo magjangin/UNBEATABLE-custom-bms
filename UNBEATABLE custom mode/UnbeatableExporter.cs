@@ -42,7 +42,7 @@ public static class UnbeatableExporter
 
         string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
             ? ""
-            : Path.GetFileName(songFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            : BmsParser.Compose(Path.GetFileName(songFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
         string title = SanitizeHeaderValue(string.IsNullOrWhiteSpace(chart.Title)
             ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
             : chart.Title);

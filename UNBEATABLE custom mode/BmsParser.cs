@@ -137,7 +137,26 @@ public static class BmsParser
 
     private static readonly Encoding Utf32BigEndian = new UTF32Encoding(bigEndian: true, byteOrderMark: false);
 
-    public static string DecodeBmsBytes(byte[] bytes)
+    public static string DecodeBmsBytes(byte[] bytes) => Compose(DecodeRaw(bytes));
+
+    /// <summary>
+    /// Joins decomposed text (macOS writes Hangul as separate jamo and accents as combining marks), which the game font
+    /// draws as loose letters. Mono's Normalize works in game; do not port this to an IL2CPP mod, where it is a no-op.
+    /// </summary>
+    public static string Compose(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        try
+        {
+            return text.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            return text; // lone surrogate
+        }
+    }
+
+    private static string DecodeRaw(byte[] bytes)
     {
         if (bytes == null || bytes.Length == 0) return string.Empty;
 

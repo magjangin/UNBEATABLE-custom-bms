@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-27
+
+### Fixed
+- **맥에서 옮긴 곡 폴더에서 엉뚱한 파일을 고르던 문제 (`ChartConversion.cs`):** macOS가 USB·네트워크 폴더에 남기는 부속 파일(`._chart.bms`)은 확장자가 진짜와 같고 이름순 맨 앞이라, 진짜 대신 골라져 변환이 실패했습니다. 이제 `._`로 시작하는 파일은 무시합니다.
+- **맥에서 압축한 곡의 한글이 깨지던 문제 (`BmsParser.cs`):** 맥은 한글을 자모로 풀어(`ㅂㅗㅁ`) 저장해, 폴더 이름으로 만든 제목이 깨져 보이고 `제목` 같은 낱말을 알아보지 못했습니다. 읽을 때 한 글자로 합칩니다.
+- `UNBEATABLE.Tests`: 회귀 테스트 3건 추가(총 139개).
+
 ## [0.5.4] - 2026-12-27
 
 ### Fixed
