@@ -23,9 +23,23 @@ public static class BmsParser
         return channels;
     }
 
+    /// <summary>
+    /// 곡 파일(채보·이미지·info.txt)을 읽습니다. File.ReadAllBytes는 쓰기 공유를 허용하지 않아, 편집기나 변환기가 파일을 열어 둔 동안
+    /// 곡을 고르면 "다른 프로세스에서 사용 중"으로 실패했습니다.
+    /// </summary>
+    private static byte[] ReadAllBytesShared(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var buffer = new MemoryStream((int)Math.Min(stream.Length, int.MaxValue)))
+        {
+            stream.CopyTo(buffer);
+            return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+        }
+    }
+
     public static BmsChart Parse(string path)
     {
-        byte[] bytes = File.ReadAllBytes(path);
+        byte[] bytes = ReadAllBytesShared(path);
         return ParseContent(DecodeBmsBytes(bytes));
     }
 
@@ -117,7 +131,7 @@ public static class BmsParser
     /// </summary>
     public static string ReadBmsText(string path)
     {
-        byte[] bytes = File.ReadAllBytes(path);
+        byte[] bytes = ReadAllBytesShared(path);
         return DecodeBmsBytes(bytes);
     }
 
