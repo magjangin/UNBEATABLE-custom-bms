@@ -32,6 +32,7 @@
   - 실행 전에 `hwa/` 폴더 자체가 없었으면 정리를 건너뛴다. `persistentDataPath`(`LocalLow\D-CELL GAMES\UNBEATABLE`)는 설치 위치와 무관하게 공유되므로, 새로 깐 두 번째 설치본(예: 다운그레이드 사본)이 첫 실행에서 모든 변환 곡을 지우는 일을 막는다. `hwa/`가 서로 다른 곡 목록을 가진 설치본 두 개를 번갈아 쓰면 서로의 곡을 정리하지만, 지워지는 것은 전부 `hwa/<곡>`에서 다시 만들 수 있는 사본이라 다음 실행에서 재변환된다. 끄려면 `MelonPreferences` `PruneOrphanedSongs = false`.
 - **고속 파서·타이밍·익스포터 (`BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `UnbeatableExporter.cs`):**
   - `BmsParser`는 제로-Regex 스캐너와 UTF-8/UTF-16 LE·BE BOM 감지를 사용하고, `BmsChart.MaxMeasure`는 O(1) 캐싱을 유지한다.
+  - `BmsControlFlow.cs`(분기 `#RANDOM`/`#IF`·`#SWITCH` 풀기)는 리듬게임 모드 여덟 곳이 namespace만 다른 같은 파일이다. 한 곳만 고치지 말고, 고치면 GRC2의 `AuditRound26Tests`·`AuditRound35Tests`로 먼저 확인할 것. 버전이 오르면 `.hwa-cache`가 무효가 되어 기존 곡도 다시 변환된다.
   - BOM 없는 파일은 `BmsParser.IsValidUtf8`(Unicode Table 3-7 바이트 검사, 예외 없음)로 UTF-8 여부를 먼저 판별하고 아니면 Shift-JIS로 디코드한다(풀코스 3회차). 예전처럼 엄격한 `UTF8Encoding`의 `DecoderFallbackException`을 잡는 방식은 Shift-JIS 차트마다 예외 비용을 냈다. Shift-JIS 인코딩 조회는 `Lazy`로 한 번만 하고 실패(null)도 캐시한다. 게임 `UNBEATABLE_Data\Managed`에는 `I18N.CJK.dll`이 없어(실측) Mono에서는 조회가 실패해 UTF-8 대체 문자로 디코드될 가능성이 높다(**미확인**). 노트 종류를 정하는 `#WAV` 이름은 ASCII라 변환에는 영향이 없고 제목·아티스트 표시만 깨질 수 있다.
   - `#WAV` ID 길이에 따라 `CellWidth`(2 또는 3+)가 결정되더라도, 채널 `03`(16진 BPM)은 항상 2자리, `08`/`09`는 각각 `#BPM`/`#STOP` 키 길이(`BpmCellWidth`/`StopCellWidth`)를 사용한다.
   - `BmsTiming`은 평탄 배열 + O(log N) 이진 탐색 `GetTime` 및 `BpmTimeline` 중복 압축을 수행하며, 동일 `Frac`의 BPM-before-STOP 및 `ArrivalTime`/`DepartureTime` 분리를 보장한다.

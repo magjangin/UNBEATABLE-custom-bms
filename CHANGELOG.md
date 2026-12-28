@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-28
+
+### Fixed
+- **`#RANDOM`/`#IF`·`#SWITCH` 분기가 있는 채보에서 모든 분기의 노트가 한꺼번에 들어가 겹치던 문제 (`BmsParser.cs`):** 분기를 몰라 모든 마디 줄을 읽었습니다(게임·CLI 공통). 이제 1번 분기(`#SETRANDOM n`·`#SETSWITCH n`이면 n번)만 읽어 매번 같은 차트가 나옵니다. 분기를 푸는 `BmsControlFlow.cs`는 리듬게임 모드 여덟 곳이 같은 파일을 씁니다.
+- **읽기 전용 곡 파일을 고치거나 지워도 게임에 남던 문제 (`ChartConversion.cs`):** 읽기 전용 음원·그림을 `CustomSongs`로 복사하면 복사본도 읽기 전용이 되어, 다음에 바꾼 파일로 덮어쓰지도 못 쓰는 파일을 지우지도 못했습니다. 전에 만들어진 읽기 전용 복사본도 정리됩니다.
+- `UNBEATABLE.Tests`: 회귀 테스트 2건 추가(총 141개). 무작위로 만든 분기 구조 20만 개를 따로 계산한 답과 맞춰 모두 같았고, 짝이 깨진 입력 30만 개에서 예외가 없었습니다. 설치된 곡에는 분기가 있는 채보가 없어 지금 곡은 달라지지 않습니다.
+
 ## [0.5.5] - 2026-12-27
 
 ### Fixed

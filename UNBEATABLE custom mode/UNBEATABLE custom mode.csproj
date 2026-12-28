@@ -64,6 +64,7 @@
     <Compile Include="Main.cs" />
     <Compile Include="Polyfills.cs" />
     <Compile Include="BmsChart.cs" />
+    <Compile Include="BmsControlFlow.cs" />
     <Compile Include="BmsParser.cs" />
     <Compile Include="LegacyTextDecoder.cs" />
     <Compile Include="BmsTiming.cs" />

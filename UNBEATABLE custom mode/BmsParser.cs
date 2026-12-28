@@ -48,6 +48,10 @@ public static class BmsParser
         var chart = new BmsChart();
         if (string.IsNullOrEmpty(content)) return chart;
 
+        // Without this every #RANDOM/#IF branch is read at once and their notes overlap (v0.5.6).
+        content = BmsControlFlow.Apply(content, out var branches);
+        chart.BranchNote = branches.Describe();
+
         int maxWavIdLength = 2;
         int maxBpmIdLength = 2;
         int maxStopIdLength = 2;

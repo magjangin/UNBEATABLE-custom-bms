@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="..\UNBEATABLE custom mode\ModMetadata.cs" Link="Linked\ModMetadata.cs" />
     <Compile Include="..\UNBEATABLE custom mode\BmsChart.cs" Link="Linked\BmsChart.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\BmsControlFlow.cs" Link="Linked\BmsControlFlow.cs" />
     <Compile Include="..\UNBEATABLE custom mode\BmsParser.cs" Link="Linked\BmsParser.cs" />
     <Compile Include="..\UNBEATABLE custom mode\LegacyTextDecoder.cs" Link="Linked\LegacyTextDecoder.cs" />
     <Compile Include="..\UNBEATABLE custom mode\BmsTiming.cs" Link="Linked\BmsTiming.cs" />

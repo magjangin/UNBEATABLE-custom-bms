@@ -182,6 +182,7 @@ public static class HwaCacheStore
     {
         try
         {
+            ChartConversion.ClearReadOnly(path);
             if (File.Exists(path))
                 File.Delete(path);
             return true;
