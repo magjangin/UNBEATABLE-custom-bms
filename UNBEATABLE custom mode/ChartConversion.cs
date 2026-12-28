@@ -543,8 +543,20 @@ public static class ChartConversion
                 return false;
         }
 
+        // File.Copy also copies the read-only flag (songs taken from a CD, a zip or some sync folders). A read-only
+        // copy can be neither overwritten when the song changes nor pruned when it is removed, so never leave one.
+        ClearReadOnly(dest);
         File.Copy(src, dest, overwrite: true);
+        ClearReadOnly(dest);
         return true;
+    }
+
+    /// <summary>Drops the read-only flag from a file the mod generated, so it can be replaced or deleted.</summary>
+    public static void ClearReadOnly(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.Exists && info.IsReadOnly)
+            info.IsReadOnly = false;
     }
 
     public static string StripHoldEndSuffix(string name)

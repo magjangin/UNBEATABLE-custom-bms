@@ -120,6 +120,8 @@ try
 {
     Console.WriteLine($"Parsing {bmsPath} ...");
     var chart = BmsParser.Parse(bmsPath);
+    if (chart.BranchNote != null)
+        Console.WriteLine($"  note: {chart.BranchNote}");
     Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm}");
 
     if (string.IsNullOrWhiteSpace(creator))

@@ -13,6 +13,9 @@ public sealed class BmsChart
     public string StageFile = "";
     public double InitialBpm = 130.0;
 
+    /// <summary>One-line note for the log when the chart had #RANDOM/#IF branches, otherwise null.</summary>
+    public string BranchNote;
+
     public Dictionary<string, double> BpmDefs = new(StringComparer.OrdinalIgnoreCase);   // #BPMxx -> value
     public Dictionary<string, double> StopDefs = new(StringComparer.OrdinalIgnoreCase);  // #STOPxx -> value (in 1/192 of a whole measure)
     public Dictionary<string, string> WavDefs = new(StringComparer.OrdinalIgnoreCase);   // #WAVxxx -> filename

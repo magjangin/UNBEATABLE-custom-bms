@@ -219,6 +219,8 @@ public static class HwaSongLoader
                 }
 
                 var chart = BmsParser.Parse(bmsPath);
+                if (chart.BranchNote != null)
+                    LogChartWarning($"'{songName}': '{bmsName}' {chart.BranchNote}");
                 var timing = new BmsTiming(chart);
                 var notes = ChartConversion.BuildNotes(chart, timing, songName, LogChartWarning);
                 var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, LogChartWarning);
@@ -363,6 +365,7 @@ public static class HwaSongLoader
     {
         try
         {
+            ChartConversion.ClearReadOnly(path);
             File.Delete(path);
             return true;
         }

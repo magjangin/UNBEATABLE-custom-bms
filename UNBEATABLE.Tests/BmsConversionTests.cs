@@ -1476,4 +1476,63 @@ public sealed class BmsConversionTests : IDisposable
         var onlyLine = Assert.Single(hitObjects);
         Assert.StartsWith("300,192,2000,1,0,", onlyLine);
     }
+
+    /// <summary>Only one #RANDOM/#IF and #SWITCH branch is read; every branch used to be merged into one chart (v0.5.6).</summary>
+    [Fact]
+    public void ParseContent_BranchedChart_ReadsOnlyOneBranch()
+    {
+        var chart = BmsParser.ParseContent(string.Join("\n",
+            "#BPM 120",
+            "#WAV01 note.wav",
+            "#RANDOM 2",
+            "#IF 1",
+            "#00111:01",
+            "#ENDIF",
+            "#IF 2",
+            "#00112:01",
+            "#ENDIF",
+            "#ENDRANDOM",
+            "#SWITCH 2",
+            "#CASE 2",
+            "#00112:01",
+            "#SKIP",
+            "#CASE 1",
+            "#00113:01",
+            "#SKIP",
+            "#DEF",
+            "#00112:01",
+            "#ENDSW"));
+
+        Assert.Equal(new[] { "11", "13" }, chart.Measures[1].Keys.OrderBy(c => c).ToArray());
+        Assert.Contains("#RANDOM/#IF", chart.BranchNote);
+        Assert.Null(BmsParser.ParseContent("#BPM 120\n#00111:01\n").BranchNote);
+    }
+
+    /// <summary>A read-only source used to leave a read-only copy that could never be updated or deleted again (v0.5.6).</summary>
+    [Fact]
+    public void CopyIfChanged_ReadOnlySource_LeavesReplaceableCopy()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "unb_ro_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string src = Path.Combine(dir, "a.ogg"), dest = Path.Combine(dir, "b.ogg");
+        try
+        {
+            File.WriteAllText(src, "one");
+            File.SetAttributes(src, FileAttributes.ReadOnly);
+            Assert.True(ChartConversion.CopyIfChanged(src, dest));
+            Assert.False(new FileInfo(dest).IsReadOnly);
+
+            // A read-only copy left by an older version is replaced too.
+            File.SetAttributes(dest, FileAttributes.ReadOnly);
+            File.SetAttributes(src, FileAttributes.Normal);
+            File.WriteAllText(src, "changed");
+            Assert.True(ChartConversion.CopyIfChanged(src, dest));
+            Assert.Equal("changed", File.ReadAllText(dest));
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(dir)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+    }
 }

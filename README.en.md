@@ -59,6 +59,8 @@ When authoring a BMS chart, follow the channel mapping and `#WAV` naming rules b
 
 ### 2. Encoding note types through WAV file names
 
+For BMS charts with `#RANDOM`/`#IF` or `#SWITCH` branches, only branch 1 is read (branch n for `#SETRANDOM n`/`#SETSWITCH n`), so the chart is the same every time.
+
 When defining `#WAVxx` in a BMS file, set the audio file name (without extension) to one of the names defined below to indicate the note type. The end of a long note supports the suffix **`" end"`** or **`"_end"`** (case-insensitive, e.g. `Hold_end.wav`, `Hold end.wav`).
 
 | File name keyword | Note type | Description |
