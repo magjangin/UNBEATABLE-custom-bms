@@ -159,120 +159,20 @@ public static class HwaSongLoader
         string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : new string[0];
 
         var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion, msg => logger.Warning($"'{songName}': {msg}"));
-        var nextCache = new Dictionary<string, HwaCacheEntry>(StringComparer.OrdinalIgnoreCase);
-        bool cacheDirty = false;
-
-        // difficulty -> the BMS that claimed it, so a second chart landing on the same difficulty
-        // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
-        // "Duplicate difficulty" throw.
-        var claimed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var claimedOrder = new List<string>(bmsPaths.Count);
-
-        // Difficulties whose BMS failed to convert this run (exception or 0 notes). Their previously
-        // exported .txt is kept so one broken edit does not delete a chart that used to work.
-        var preserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
+        var charts = new SongCharts();
         foreach (var bmsPath in bmsPaths)
-        {
-            string bmsName = Path.GetFileName(bmsPath);
-            string difficulty = null;
-            try
-            {
-                difficulty = ChartConversion.ResolveDifficulty(bmsPath, songName, logger.Warning);
-                if (claimed.TryGetValue(difficulty, out var owner))
-                {
-                    logger.Warning($"'{songName}': '{bmsName}' also resolves to {difficulty}, already taken by '{owner}' - skipped. Give it a different difficulty name or trailing number (1-{ChartConversion.SelectableDifficulties.Length}).");
-                    continue;
-                }
+            ConvertChart(bmsPath, songName, outDir, audioFileName, cache, charts, stats, logger);
 
-                var bmsInfo = new FileInfo(bmsPath);
-                string txtPath = Path.Combine(outDir, difficulty + ".txt");
-
-                if (cache.TryGetValue(difficulty, out var cached) &&
-                    string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
-                    cached.BmsLength == bmsInfo.Length &&
-                    cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
-                    string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(txtPath))
-                {
-                    claimed[difficulty] = bmsName;
-                    claimedOrder.Add(difficulty);
-                    preserved.Remove(difficulty);
-                    nextCache[difficulty] = cached;
-                    stats.CachedCharts++;
-                    continue;
-                }
-
-                int chartWarnings = 0;
-                int suppressedWarnings = 0;
-                void LogChartWarning(string message)
-                {
-                    if (chartWarnings < MaxWarningsPerChart)
-                    {
-                        chartWarnings++;
-                        logger.Warning(message);
-                    }
-                    else
-                    {
-                        suppressedWarnings++;
-                    }
-                }
-
-                var chart = BmsParser.Parse(bmsPath);
-                if (chart.BranchNote != null)
-                    LogChartWarning($"'{songName}': '{bmsName}' {chart.BranchNote}");
-                var timing = new BmsTiming(chart);
-                var notes = ChartConversion.BuildNotes(chart, timing, songName, LogChartWarning);
-                var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, LogChartWarning);
-                if (suppressedWarnings > 0)
-                    logger.Warning($"'{songName}': '{bmsName}' suppressed {suppressedWarnings} additional chart warning(s).");
-                if (notes.Count == 0)
-                {
-                    logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (wavDefs={chart.WavDefs.Count}, measures={chart.MaxMeasure + 1}, cellWidth={chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
-                    preserved.Add(difficulty);
-                    continue;
-                }
-
-                string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
-                UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
-                claimed[difficulty] = bmsName;
-                claimedOrder.Add(difficulty);
-                preserved.Remove(difficulty);
-                nextCache[difficulty] = new HwaCacheEntry
-                {
-                    Difficulty = difficulty,
-                    BmsName = bmsName,
-                    BmsLength = bmsInfo.Length,
-                    BmsLastWriteUtcTicks = bmsInfo.LastWriteTimeUtc.Ticks,
-                    AudioFileName = audioFileName,
-                    StageCoverFile = ChartConversion.ResolveStageCoverFileName(chart.StageFile) ?? string.Empty
-                };
-                cacheDirty = true;
-                stats.ConvertedCharts++;
-
-                int realTurns = channel18Events.Count(e => e.IsRealTurn);
-                int centerFlourishes = channel18Events.Count - realTurns;
-                logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
-            }
-            catch (Exception ex)
-            {
-                stats.FailedCharts++;
-                if (difficulty != null && !claimed.ContainsKey(difficulty))
-                    preserved.Add(difficulty);
-                logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
-            }
-        }
-
-        if (claimed.Count == 0)
+        if (charts.Claimed.Count == 0)
         {
             logger.Warning($"'{songName}': none of the {bmsPaths.Count} BMS file(s) produced a chart - leaving any previously converted files in place.");
             return;
         }
 
         Directory.CreateDirectory(outDir);
-        if (cacheDirty || nextCache.Count != cache.Count)
+        if (charts.AnyConverted || charts.NextCache.Count != cache.Count)
         {
-            HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, nextCache.Values);
+            HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, charts.NextCache.Values);
         }
 
         ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
@@ -280,40 +180,145 @@ public static class HwaSongLoader
         // A chart kept from an earlier run (preserved) still names the audio it was exported with, and the
         // game takes a custom song's audio from whichever .txt it reads first - so older audio stays until
         // every chart has converted against the new one.
-        if (!ChartConversion.KeepsPreviousChart(existingOutFiles, preserved))
+        if (!ChartConversion.KeepsPreviousChart(existingOutFiles, charts.Preserved))
             PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
 
-        bool hasExplicitCover = File.Exists(Path.Combine(songDir, "cover.png"));
-        if (hasExplicitCover)
-            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+        SyncCover(songDir, outDir, songName, charts, logger);
         SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
         SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
 
-        // Sync #STAGEFILE fallback cover or prune stale cover.png using cached StageCoverFile metadata
-        // (no BMS re-parsing needed on cache hits).
-        if (!hasExplicitCover)
-        {
-            string coverDest = Path.Combine(outDir, "cover.png");
-            var stageCoverNames = new List<string>(claimedOrder.Count);
-            foreach (string diff in claimedOrder)
-            {
-                if (nextCache.TryGetValue(diff, out var entry))
-                    stageCoverNames.Add(entry.StageCoverFile);
-            }
-            string stageCover = ChartConversion.FindStageCover(songDir, stageCoverNames);
+        PruneStaleCharts(existingOutFiles, songName, charts.Claimed.Keys.Concat(charts.Preserved), logger);
+    }
 
-            if (stageCover != null)
+    /// <summary>What became of each difficulty of one song during this run.</summary>
+    private sealed class SongCharts
+    {
+        // difficulty -> the BMS that claimed it, so a second chart landing on the same difficulty
+        // can be reported instead of silently losing to AddBeatmapToCustomSong's swallowed
+        // "Duplicate difficulty" throw.
+        public readonly Dictionary<string, string> Claimed = new(StringComparer.OrdinalIgnoreCase);
+
+        // Difficulties whose BMS failed to convert this run (exception or 0 notes). Their previously
+        // exported .txt is kept so one broken edit does not delete a chart that used to work.
+        public readonly HashSet<string> Preserved = new(StringComparer.OrdinalIgnoreCase);
+
+        public readonly Dictionary<string, HwaCacheEntry> NextCache = new(StringComparer.OrdinalIgnoreCase);
+
+        // #STAGEFILE covers in the order the difficulties were claimed: the first one that exists wins.
+        public readonly List<string> StageCovers = new();
+        public bool AnyConverted;
+
+        public void Claim(HwaCacheEntry entry)
+        {
+            Claimed[entry.Difficulty] = entry.BmsName;
+            Preserved.Remove(entry.Difficulty);
+            NextCache[entry.Difficulty] = entry;
+            StageCovers.Add(entry.StageCoverFile);
+        }
+    }
+
+    private static void ConvertChart(string bmsPath, string songName, string outDir, string audioFileName,
+        Dictionary<string, HwaCacheEntry> cache, SongCharts charts, ConversionStats stats, MelonLogger.Instance logger)
+    {
+        string bmsName = Path.GetFileName(bmsPath);
+        string difficulty = null;
+        try
+        {
+            difficulty = ChartConversion.ResolveDifficulty(bmsPath, songName, logger.Warning);
+            if (charts.Claimed.TryGetValue(difficulty, out var owner))
             {
-                ChartConversion.CopyIfChanged(stageCover, coverDest);
+                logger.Warning($"'{songName}': '{bmsName}' also resolves to {difficulty}, already taken by '{owner}' - skipped. Give it a different difficulty name or trailing number (1-{ChartConversion.SelectableDifficulties.Length}).");
+                return;
             }
-            else if (File.Exists(coverDest))
+
+            var bmsInfo = new FileInfo(bmsPath);
+            if (cache.TryGetValue(difficulty, out var cached) &&
+                string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
+                cached.BmsLength == bmsInfo.Length &&
+                cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
+                string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(Path.Combine(outDir, difficulty + ".txt")))
             {
-                if (TryDeleteFile(coverDest, songName, "stale 'cover.png'", logger))
-                    logger.Msg($"'{songName}': removed stale 'cover.png' - source file was removed.");
+                charts.Claim(cached);
+                stats.CachedCharts++;
+                return;
             }
+
+            var chart = ExportChart(bmsPath, songName, outDir, audioFileName, difficulty, logger);
+            if (chart == null)
+            {
+                charts.Preserved.Add(difficulty);
+                return;
+            }
+
+            charts.Claim(new HwaCacheEntry
+            {
+                Difficulty = difficulty,
+                BmsName = bmsName,
+                BmsLength = bmsInfo.Length,
+                BmsLastWriteUtcTicks = bmsInfo.LastWriteTimeUtc.Ticks,
+                AudioFileName = audioFileName,
+                StageCoverFile = ChartConversion.ResolveStageCoverFileName(chart.StageFile) ?? string.Empty
+            });
+            charts.AnyConverted = true;
+            stats.ConvertedCharts++;
+        }
+        catch (Exception ex)
+        {
+            stats.FailedCharts++;
+            if (difficulty != null && !charts.Claimed.ContainsKey(difficulty))
+                charts.Preserved.Add(difficulty);
+            logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
+        }
+    }
+
+    /// <summary>Writes one BMS as "&lt;difficulty&gt;.txt". Returns null (nothing written) when it has no playable notes.</summary>
+    private static BmsChart ExportChart(string bmsPath, string songName, string outDir, string audioFileName, string difficulty, MelonLogger.Instance logger)
+    {
+        string bmsName = Path.GetFileName(bmsPath);
+        int warnings = 0;
+        void LogChartWarning(string message)
+        {
+            if (++warnings <= MaxWarningsPerChart)
+                logger.Warning(message);
         }
 
-        PruneStaleCharts(existingOutFiles, songName, claimed.Keys.Concat(preserved), logger);
+        var chart = BmsParser.Parse(bmsPath);
+        if (chart.BranchNote != null)
+            LogChartWarning($"'{songName}': '{bmsName}' {chart.BranchNote}");
+        var timing = new BmsTiming(chart);
+        var notes = ChartConversion.BuildNotes(chart, timing, songName, LogChartWarning);
+        var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, songName, LogChartWarning);
+        if (warnings > MaxWarningsPerChart)
+            logger.Warning($"'{songName}': '{bmsName}' suppressed {warnings - MaxWarningsPerChart} additional chart warning(s).");
+        if (notes.Count == 0)
+        {
+            logger.Warning($"'{songName}': '{bmsName}' converted to 0 notes (wavDefs={chart.WavDefs.Count}, measures={chart.MaxMeasure + 1}, cellWidth={chart.CellWidth}) - check that it uses channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx names matching a known note type.");
+            return null;
+        }
+
+        string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
+        UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
+
+        int realTurns = channel18Events.Count(e => e.IsRealTurn);
+        int centerFlourishes = channel18Events.Count - realTurns;
+        logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
+        return chart;
+    }
+
+    /// <summary>
+    /// cover.png from the song folder, else the first #STAGEFILE image that exists (names come from the
+    /// cache, so no BMS is parsed again on cache hits), else no cover at all.
+    /// </summary>
+    private static void SyncCover(string songDir, string outDir, string songName, SongCharts charts, MelonLogger.Instance logger)
+    {
+        string stageCover = File.Exists(Path.Combine(songDir, "cover.png"))
+            ? null
+            : ChartConversion.FindStageCover(songDir, charts.StageCovers);
+        if (stageCover != null)
+            ChartConversion.CopyIfChanged(stageCover, Path.Combine(outDir, "cover.png"));
+        else
+            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)

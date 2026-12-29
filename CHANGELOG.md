@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `HwaSongLoader.ConvertOne`과 `UnbeatableExporter.Export`를 단계별 함수로 나눴습니다. 무작위 채보 3,000개, 일부러 망가뜨린 채보 1,500개, 설치된 실제 채보 29개에서 고치기 전과 결과가 모두 같습니다.
+
 ## [0.5.6] - 2026-12-28
 
 ### Fixed
