@@ -1805,4 +1805,167 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Equal((byte)'#', read[0]);
         Assert.Equal((byte)'#', read[^1]);
     }
+
+    [Fact]
+    public void HwaCache_GetOwnedFileNames_DoesNotMatchNestedDoubleTmpFiles()
+    {
+        string dir = Path.Combine(_tempDir, "NestedTmp");
+        Directory.CreateDirectory(dir);
+        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[] { "#version=" + ModMetadata.CacheFormatVersion });
+        string[] files =
+        {
+            "music.ogg.tmp",
+            "music.ogg.tmp.tmp",
+            "Hard.txt.tmp",
+            "Hard.txt.tmp.tmp",
+            HwaCacheStore.CacheFileName + ".tmp",
+            HwaCacheStore.CacheFileName + ".tmp.tmp",
+        };
+        foreach (var f in files)
+            File.WriteAllText(Path.Combine(dir, f), "x");
+
+        var owned = HwaCacheStore.GetOwnedFileNames(dir);
+
+        Assert.Contains("music.ogg.tmp", owned);
+        Assert.Contains("Hard.txt.tmp", owned);
+        Assert.Contains(HwaCacheStore.CacheFileName + ".tmp", owned);
+        Assert.DoesNotContain("music.ogg.tmp.tmp", owned);
+        Assert.DoesNotContain("Hard.txt.tmp.tmp", owned);
+        Assert.DoesNotContain(HwaCacheStore.CacheFileName + ".tmp.tmp", owned);
+    }
+
+    [Fact]
+    public void HwaCache_Save_WritesUtf8WithoutBomAndSortsEntriesByDifficulty()
+    {
+        string dir = Path.Combine(_tempDir, "CacheUtf8NoBom");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Star", BmsName = "s.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Beginner", BmsName = "b.bms", BmsLength = 2, BmsLastWriteUtcTicks = 2, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "h.bms", BmsLength = 3, BmsLastWriteUtcTicks = 3, AudioFileName = "music.ogg" },
+        });
+
+        string cachePath = Path.Combine(dir, HwaCacheStore.CacheFileName);
+        byte[] raw = File.ReadAllBytes(cachePath);
+        Assert.True(raw.Length >= 3);
+        Assert.False(raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF);
+
+        string[] lines = File.ReadAllLines(cachePath);
+        Assert.Equal("#version=" + ModMetadata.CacheFormatVersion, lines[0]);
+        Assert.StartsWith("Beginner|", lines[1]);
+        Assert.StartsWith("Hard|", lines[2]);
+        Assert.StartsWith("Star|", lines[3]);
+    }
+
+    [Theory]
+    [InlineData("._cover.png")]
+    [InlineData("\"._art.PNG\"")]
+    [InlineData(" ._jacket.png ")]
+    public void ResolveStageCoverFileName_RejectsAppleDoublePng(string input)
+    {
+        Assert.Null(ChartConversion.ResolveStageCoverFileName(input));
+    }
+
+    [Fact]
+    public void FindStageCover_SkipsAppleDoubleEvenIfPresentOnDisk()
+    {
+        string dir = Path.Combine(_tempDir, "StageAppleDouble");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "._cover.png"), new byte[] { 1 });
+        string real = Path.Combine(dir, "real.png");
+        File.WriteAllBytes(real, new byte[] { 2 });
+
+        Assert.Equal(real, ChartConversion.FindStageCover(dir, new[] { "._cover.png", "real.png" }));
+        Assert.Null(ChartConversion.FindStageCover(dir, new[] { "._cover.png" }));
+    }
+
+    [Fact]
+    public void Export_SanitizesNulCharactersInMetadataHeaders()
+    {
+        var chart = new BmsChart
+        {
+            Title = "Title\0Zero",
+            Artist = "Art\0ist",
+            Genre = "Gen\0re",
+            InitialBpm = 120
+        };
+        var timing = new BmsTiming(chart);
+        string outDir = Path.Combine(_tempDir, "NulSanitizeSong");
+
+        UnbeatableExporter.Export(chart, timing, new List<OutNote>(), null, outDir, "mus\0ic.ogg", "Hard", "Cre\0ator");
+
+        string content = File.ReadAllText(Path.Combine(outDir, "Hard.txt"));
+        Assert.DoesNotContain("\0", content, StringComparison.Ordinal);
+        Assert.Contains("Title:TitleZero", content);
+        Assert.Contains("Artist:Artist", content);
+        Assert.Contains("Source:Genre", content);
+        Assert.Contains("Creator:Creator", content);
+        Assert.Contains("AudioFilename: music.ogg", content);
+    }
+
+    [Fact]
+    public void UnbeatableExporter_ClearReadOnlyAndTryDeleteTempFile_HandleEdgeCases()
+    {
+        UnbeatableExporter.ClearReadOnly(null);
+        UnbeatableExporter.ClearReadOnly("   ");
+        UnbeatableExporter.TryDeleteTempFile(null);
+        UnbeatableExporter.TryDeleteTempFile("   ");
+        UnbeatableExporter.TryDeleteTempFile(Path.Combine(_tempDir, "missing.tmp"));
+
+        string tmpPath = Path.Combine(_tempDir, "ro_cleanup.tmp");
+        File.WriteAllText(tmpPath, "temp");
+        File.SetAttributes(tmpPath, FileAttributes.ReadOnly);
+
+        UnbeatableExporter.TryDeleteTempFile(tmpPath);
+        Assert.False(File.Exists(tmpPath));
+    }
+
+    [Theory]
+    [InlineData("song Easy Hard.bms", "Hard")]
+    [InlineData("song Hard Easy 2.bms", "Easy")]
+    [InlineData("song_Unbeatable_Star.bms", "Star")]
+    [InlineData("song_Beginner_Expert.bms", "UNBEATABLE")]
+    public void ResolveDifficulty_UsesLastWordBoundedMatchAcrossMultipleNames(string filename, string expected)
+    {
+        Assert.Equal(expected, ChartConversion.ResolveDifficulty(Path.Combine(_tempDir, filename), "MultiDiff"));
+    }
+
+    [Fact]
+    public void BmsParser_InitialBpmWithTabsAndSpaces_ParsesAccurately()
+    {
+        var chart = BmsParser.ParseContent("#BPM\t  187.5  \t\n#BPM01\t  200.25  \t\n#STOP01\t  48  \t\n");
+        Assert.Equal(187.5, chart.InitialBpm, 3);
+        Assert.Equal(200.25, chart.BpmDefs["01"], 3);
+        Assert.Equal(48.0, chart.StopDefs["01"], 3);
+    }
+
+    [Fact]
+    public void HwaCache_MediaFileNameConstants_MatchMirroredMediaArray()
+    {
+        Assert.Equal(
+            new[] { HwaCacheStore.CoverFileName, HwaCacheStore.VideoMp4FileName, HwaCacheStore.VideoWebmFileName },
+            HwaCacheStore.MirroredMediaFileNames);
+    }
+
+    [Fact]
+    public void SelectOrphanedSongFolders_HandlesTrailingSeparators()
+    {
+        string root = Path.Combine(_tempDir, "TrailingSlashCustomSongs");
+        string live = Path.Combine(root, "Live");
+        string orphan = Path.Combine(root, "Orphan");
+        Directory.CreateDirectory(live);
+        Directory.CreateDirectory(orphan);
+
+        var entry = new[] { new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" } };
+        HwaCacheStore.Save(live, ModMetadata.CacheFormatVersion, entry);
+        HwaCacheStore.Save(orphan, ModMetadata.CacheFormatVersion, entry);
+
+        var orphans = HwaCacheStore.SelectOrphanedSongFolders(
+            new[] { live + Path.DirectorySeparatorChar, orphan + Path.AltDirectorySeparatorChar },
+            new[] { "Live" });
+
+        Assert.Single(orphans);
+        Assert.Equal(orphan + Path.AltDirectorySeparatorChar, orphans[0]);
+    }
 }
