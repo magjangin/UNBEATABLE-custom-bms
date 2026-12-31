@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -44,7 +45,7 @@ public static class BmsParser
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
         {
-            var lines = new System.Collections.Generic.List<string>();
+            var lines = new List<string>();
             string line;
             while ((line = reader.ReadLine()) != null)
                 lines.Add(line);
@@ -128,7 +129,7 @@ public static class BmsParser
         {
             if (line.Length > 4 && char.IsWhiteSpace(line[4]))
             {
-                if (TryParsePositive(line.Substring(5), out var initVal))
+                if (TryParsePositive(TrimSlice(line, 5), out var initVal))
                     chart.InitialBpm = initVal;
             }
             else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
