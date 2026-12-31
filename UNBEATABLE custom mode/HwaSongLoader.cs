@@ -213,8 +213,8 @@ public static class HwaSongLoader
             PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
 
         SyncCover(songDir, outDir, songName, charts, logger);
-        SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
-        SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
+        SyncOptionalMedia(songDir, outDir, HwaCacheStore.VideoMp4FileName, songName, logger);
+        SyncOptionalMedia(songDir, outDir, HwaCacheStore.VideoWebmFileName, songName, logger);
 
         PruneStaleCharts(existingOutFiles, songName, charts.Claimed.Keys.Concat(charts.Preserved), logger);
     }
@@ -358,13 +358,13 @@ public static class HwaSongLoader
     /// </summary>
     private static void SyncCover(string songDir, string outDir, string songName, SongCharts charts, MelonLogger.Instance logger)
     {
-        string stageCover = File.Exists(Path.Combine(songDir, "cover.png"))
+        string stageCover = File.Exists(Path.Combine(songDir, HwaCacheStore.CoverFileName))
             ? null
             : ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
-            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, "cover.png"), songName, "cover.png", logger);
+            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, HwaCacheStore.CoverFileName), songName, HwaCacheStore.CoverFileName, logger);
         else
-            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+            SyncOptionalMedia(songDir, outDir, HwaCacheStore.CoverFileName, songName, logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)

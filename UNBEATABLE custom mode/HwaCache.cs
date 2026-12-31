@@ -79,8 +79,12 @@ public static class HwaCacheStore
         return true;
     }
 
+    public const string CoverFileName = "cover.png";
+    public const string VideoMp4FileName = "video.mp4";
+    public const string VideoWebmFileName = "video.webm";
+
     /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
-    public static readonly string[] MirroredMediaFileNames = { "cover.png", "video.mp4", "video.webm" };
+    public static readonly string[] MirroredMediaFileNames = { CoverFileName, VideoMp4FileName, VideoWebmFileName };
 
     /// <summary>True when <paramref name="outDir"/> holds a ".hwa-cache", i.e. this mod created it.</summary>
     public static bool IsConvertedSongFolder(string outDir) =>

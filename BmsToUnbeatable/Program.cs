@@ -37,14 +37,14 @@ try
 
     var timing = new BmsTiming(chart);
 
-    var notes = ChartConversion.BuildNotes(chart, timing, options.SongFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+    var notes = ChartConversion.BuildNotes(chart, timing, options.SongFolderName, LogWarn);
     if (notes.Count == 0)
     {
         Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
         return 1;
     }
 
-    var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, options.SongFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+    var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, options.SongFolderName, LogWarn);
 
     Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
 
@@ -70,21 +70,35 @@ Console.WriteLine("To make the game load it: add the Steam launch option \"-cust
 Console.WriteLine("(or install the MelonLoader mod, which enables CustomSongs automatically).");
 return 0;
 
+static void LogWarn(string msg) => Console.Error.WriteLine($"  [warn] {msg}");
+
+static bool TryHandleMetaFlag(string arg)
+{
+    if (arg == "--version" || arg == "-v")
+    {
+        Console.WriteLine($"BmsToUnbeatable {ModMetadata.Version}");
+        return true;
+    }
+    if (arg == "--help" || arg == "-h")
+    {
+        PrintUsage();
+        return true;
+    }
+    return false;
+}
+
 static bool TryParseArguments(string[] args, out CliOptions options, out int exitCode)
 {
     options = default;
     exitCode = 0;
 
-    if (args.Length == 1 && (args[0] == "--version" || args[0] == "-v"))
-    {
-        Console.WriteLine($"BmsToUnbeatable {ModMetadata.Version}");
+    if (args.Length == 1 && TryHandleMetaFlag(args[0]))
         return false;
-    }
 
-    if (args.Length == 0 || (args.Length == 1 && (args[0] == "--help" || args[0] == "-h")) || args.Length < 3)
+    if (args.Length < 3)
     {
         PrintUsage();
-        exitCode = args.Length == 1 && (args[0] == "--help" || args[0] == "-h") ? 0 : 1;
+        exitCode = 1;
         return false;
     }
 
@@ -94,16 +108,11 @@ static bool TryParseArguments(string[] args, out CliOptions options, out int exi
 
     for (int i = 3; i < args.Length; i++)
     {
+        if (TryHandleMetaFlag(args[i]))
+            return false;
+
         switch (args[i])
         {
-            case "--help":
-            case "-h":
-                PrintUsage();
-                return false;
-            case "--version":
-            case "-v":
-                Console.WriteLine($"BmsToUnbeatable {ModMetadata.Version}");
-                return false;
             case "--out":
                 if (!TryReadOptionValue(args, ref i, "--out", out outRoot))
                 {
@@ -176,7 +185,7 @@ static bool TryResolveDifficulty(CliOptions options, out string difficulty)
 {
     if (options.DifficultyArg.Equals("auto", StringComparison.OrdinalIgnoreCase))
     {
-        difficulty = ChartConversion.ResolveDifficulty(options.BmsPath, options.SongFolderName, msg => Console.Error.WriteLine($"  [warn] {msg}"));
+        difficulty = ChartConversion.ResolveDifficulty(options.BmsPath, options.SongFolderName, LogWarn);
         return true;
     }
     if (ChartConversion.TryNormalizeDifficulty(options.DifficultyArg, out string normalizedDiff))
