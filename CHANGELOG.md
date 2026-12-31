@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **리팩토링 및 중복 제거 (1~3회차):**
+  - `UnbeatableExporter.TryDeleteTempFile` 공통 헬퍼를 추출해 `UnbeatableExporter.cs`·`HwaCache.cs`·`ChartConversion.cs`의 임시 파일 정리 중복 블록 4곳을 통합하고, `UnbeatableExporter.cs`·`BmsTiming.cs`의 매직 상수(`OsuYCenter`, `HitObjectCircle`, `HitObjectHold`, `Channel18RealTurnHitSound`, `Channel18NothingHitSound`, `MsPerMinute`, `MsPerMeasureAtOneBpm`, `StopUnitsPerMeasure`, `DefaultBpm`, `BpmDedupEpsilon`)에 이름을 부여했습니다.
+  - `ChartConversion.cs`의 확장자 검색을 `FindExtensionIndex`로 통합하고 끝 숫자 난이도 파싱을 `TryParseTrailingDifficultyIndex`로 분리했으며, `BmsParser.cs`에 `using System.Collections.Generic;` 및 `#BPM` `TrimSlice(line, 5)`를 적용했습니다.
+  - `HwaCacheStore`의 미디어 파일명 상수(`CoverFileName`, `VideoMp4FileName`, `VideoWebmFileName`)를 `HwaSongLoader.cs`와 공유하고, `BmsToUnbeatable/Program.cs`의 `LogWarn`·`TryHandleMetaFlag` 헬퍼로 중복을 제거했습니다.
+- **성능·할당 최적화 (6회차):**
+  - `BmsParser.TryParsePositive`의 중복 `Trim()`, `ChartConversion.ResolveDifficulty`의 `MatchCollection` 할당(`Match`/`NextMatch` 루프로 전환), `ChartConversion.cs`의 미사용 `System.Linq` import를 제거했습니다.
+  - `HwaSongLoader.cs`(`ConvertOne`·`PruneOrphanedSongs`·`SyncSongOutputs`)와 `HwaCache.cs`(`Save`)의 LINQ 호출을 직접 루프·배열·`Sort`로 교체하고, `UnbeatableExporter.BuildTimeline`의 정렬 람다를 `static`으로 지정했습니다.
+
+### Fixed
+- **예외 격리·경계 가드·업데이트 내성 보강 (4~5회차):**
+  - `HwaSongLoader.cs`: `GameRootDirectory`/`Application.persistentDataPath` 조회를 `try/catch`로 격리하고, `PruneOrphanedSongs`에서 끝 경로 구분자 안전을 위해 `UnbeatableExporter.GetFolderName`을 사용하도록 통일했습니다.
+  - `HwaCache.cs`: `IsManagedFileName`의 재귀 `.tmp` 제거를 1회(`IsManagedBaseFileName`)로 제한해 `music.ogg.tmp.tmp` 같은 중첩 임시 파일을 모드가 생성한 파일로 오판하지 않도록 수정했습니다.
+  - `BmsChart.cs`: `LcmCapped`를 나눗셈 기반 오버플로 방지 비교(`reduced > cap / b`)로 보강했습니다.
+  - `UnbeatableExporter.cs`: `ClearReadOnly`에 null/공백 가드를 추가하고, `SanitizeHeaderValue`에서 `\r`/`\n`뿐 아니라 `\0`도 제거했습니다.
+  - `BmsToUnbeatable/Program.cs`: 명시적으로 공백만 지정한 `--out`/`--difficulty`와 `--out` 미지정 시 빈 `UserProfile`을 명확한 오류 메시지로 거부하도록 보강했습니다.
+  - `Main.cs` / `Patches.cs`: `ResolveGameType`에서 null/동적 어셈블리(`IsDynamic`) 스킵·빈 이름 가드·`GetTypes()` 예외 격리를 추가하고, `IsWritableStaticBoolProperty`로 정적 setter 검증을 강화했습니다. `SelectableCategories`/`Instance` 프로퍼티에도 후보명 폴백을 추가하고, `AppendCustomCategory`의 `Activator.CreateInstance` 복제 실패 시 제자리 추가 폴백 및 폴백/누락 멤버 경고를 추가했습니다.
+- **플랫폼·인코딩·경계 감사 (7회차):**
+  - `ChartConversion.cs`: `CopyIfChanged`의 동일 경로 비교를 플랫폼에 맞게(`Windows: OrdinalIgnoreCase`, `POSIX: Ordinal`) 조정하고, `ResolveStageCoverFileName`에서 AppleDouble(`._*.png`)을 거부하며, `FindStageCover`에 `Path.GetFullPath` 기반 폴더 경계 재검증을 추가했습니다.
+  - `HwaCache.cs`: `.hwa-cache` 저장 시 `UnbeatableExporter.Utf8NoBom`을 명시해 런타임 간 인코딩·BOM 동작을 통일했습니다.
+  - `LegacyTextDecoder.cs`: `LooksLikeDamagedUtf8`의 비율 비교를 `long` 캐스트로 전환해 이론상 `int` 오버플로를 방지했습니다.
+
+### Tests
+- `UNBEATABLE.Tests`: 중첩 `.tmp` 비관리 판정, `.hwa-cache` UTF-8 무BOM 및 난이도순 정렬, AppleDouble `#STAGEFILE` 거부/`FindStageCover` 스킵, 헤더 `\0` 제거, `ClearReadOnly`/`TryDeleteTempFile` 경계, 복수 난이도 단어 마지막 매치, `#BPM` 탭·공백 파싱, 미디어 파일명 상수 정합성, 끝 구분자 고아 폴더 선별 테스트 15건 추가(총 183개 통과).
+
 ## [0.5.9] - 2026-12-31
 
 ### Changed
