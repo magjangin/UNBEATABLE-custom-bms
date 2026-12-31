@@ -89,7 +89,7 @@ namespace BmsToUnbeatable
                     valid += length;
                 i += matched - 1;
             }
-            return valid * 4 > total * 3;
+            return (long)valid * 4 > (long)total * 3;
         }
 
         /// <summary>Shift-JIS로 읽을 때 반각 가타카나가 되는 글자의 비율. 한국어 완성형은 한 음절이 반각 가타카나 두 글자로 바뀐다.</summary>

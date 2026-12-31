@@ -35,6 +35,8 @@ public static class ChartConversion
         TimeSpan.FromMilliseconds(250));
 
     private static readonly char[] PathSeparators = { '/', '\\' };
+    private static readonly StringComparison PathComparison =
+        Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     // Cached because Path.GetInvalidFileNameChars() allocates a fresh array copy on every call.
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
@@ -521,6 +523,7 @@ public static class ChartConversion
         if (string.IsNullOrWhiteSpace(stageFile)) return null;
 
         string trimmed = stageFile.Trim().Trim('"', '\'').Trim();
+        if (IsMacAppleDouble(trimmed)) return null;
         if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null;
         if (!IsValidSongFolderName(trimmed)) return null;
         return trimmed;
@@ -535,12 +538,17 @@ public static class ChartConversion
     {
         if (string.IsNullOrWhiteSpace(songDir) || stageCoverFileNames == null) return null;
 
+        string dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
 
             string candidate = Path.Combine(songDir, fileName);
+            string candidateFull = Path.GetFullPath(candidate);
+            if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
             if (File.Exists(candidate)) return candidate;
         }
 
@@ -600,7 +608,7 @@ public static class ChartConversion
     /// </summary>
     public static bool CopyIfChanged(string src, string dest)
     {
-        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), PathComparison))
             return false;
 
         var srcInfo = new FileInfo(src);

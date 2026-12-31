@@ -270,7 +270,7 @@ public static class HwaCacheStore
         try
         {
             ChartConversion.ClearReadOnly(tmpPath);
-            File.WriteAllLines(tmpPath, lines);
+            File.WriteAllLines(tmpPath, lines, UnbeatableExporter.Utf8NoBom);
         }
         catch
         {
