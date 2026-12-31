@@ -133,7 +133,7 @@ public static class UnbeatableExporter
                 timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
         }
 
-        timeline.Sort((a, b) =>
+        timeline.Sort(static (a, b) =>
         {
             int cmp = a.TimeMs.CompareTo(b.TimeMs);
             if (cmp != 0) return cmp;

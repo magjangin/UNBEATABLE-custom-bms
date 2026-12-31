@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using BmsToUnbeatable;
 
 namespace UnbeatableCustomMode;
@@ -246,8 +245,16 @@ public static class HwaCacheStore
 
         string cachePath = Path.Combine(outDir, CacheFileName);
         string tmpPath = cachePath + ".tmp";
-        var lines = new List<string> { "#version=" + version };
-        foreach (var e in entries.Where(IsValidCacheEntry).OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
+        var validEntries = new List<HwaCacheEntry>();
+        foreach (var entry in entries)
+        {
+            if (IsValidCacheEntry(entry))
+                validEntries.Add(entry);
+        }
+        validEntries.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Difficulty, b.Difficulty));
+
+        var lines = new List<string>(validEntries.Count + 1) { "#version=" + version };
+        foreach (var e in validEntries)
         {
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,

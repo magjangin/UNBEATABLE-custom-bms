@@ -366,6 +366,6 @@ public static class BmsParser
     // Tolerant: a malformed, non-finite, or non-positive #BPM/#STOP value is ignored instead of
     // aborting the whole song (BPM <= 0 or Infinity/NaN would corrupt timestamps).
     private static bool TryParsePositive(string s, out double value) =>
-        double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
         BmsTiming.IsFinitePositive(value);
 }

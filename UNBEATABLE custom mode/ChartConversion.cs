@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using BmsToUnbeatable;
 
@@ -177,12 +176,11 @@ public static class ChartConversion
 
         string stem = Path.GetFileNameWithoutExtension(bmsPath);
 
-        var matches = DifficultyWordRegex.Matches(stem);
-        if (matches.Count > 0)
-        {
-            string matched = matches[matches.Count - 1].Value;
-            return NormalizeDifficultyName(matched);
-        }
+        Match lastMatch = null;
+        for (Match match = DifficultyWordRegex.Match(stem); match.Success; match = match.NextMatch())
+            lastMatch = match;
+        if (lastMatch != null)
+            return NormalizeDifficultyName(lastMatch.Value);
 
         if (TryParseTrailingDifficultyIndex(stem, out int index))
         {
