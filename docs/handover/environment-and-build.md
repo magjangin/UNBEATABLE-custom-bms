@@ -4,7 +4,7 @@
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 139개 테스트)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 168개 테스트)
 - **버전:** `0.5.8` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
 - **버전 정책:** 버그 수정·업데이트 내성·최적화는 패치, 새 기능은 마이너를 올린다. 패치 번호가 10을 넘어가도 마이너를 올린다(`v0.2.22` → `v0.3.0`). `v0.4.0`은 고아 곡 정리(`PruneOrphanedSongs`)라는 새 기능 때문에 마이너를 올렸다.
 - **솔루션:** `UNBEATABLE custom mode.slnx`
@@ -37,7 +37,7 @@
 - **프로젝트 타깃 및 구성:**
   - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
   - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.5.8</Version>`, `ModMetadata.cs` 포함 6개 코어 파일 링크)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 8개를 링크하여 128개 테스트 직접 검증)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 9개를 링크하여 168개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"
