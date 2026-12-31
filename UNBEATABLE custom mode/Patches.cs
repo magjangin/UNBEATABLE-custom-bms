@@ -33,12 +33,10 @@ public static class ForceLoadCustomSongsPatch
 
     // Parameterless overload only: a plain GetMethod("Awake") would throw AmbiguousMatchException from this
     // static initializer if an update ever added an Awake overload.
-    private static readonly MethodInfo AwakeMethod = DatabaseType?.GetMethod(
+    private static readonly MethodInfo AwakeMethod = ResolveParameterlessMethod(
+        DatabaseType,
         "Awake",
-        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-        null,
-        Type.EmptyTypes,
-        null);
+        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
     private static readonly FieldInfo LoadCustomSongsField = ResolveBoolField(
         DatabaseType,
@@ -90,7 +88,7 @@ public static class ForceLoadCustomSongsPatch
         {
             _boundLogged = true;
             UnbeatableModEntry.Log.Msg(
-                $"ForceLoadCustomSongsPatch bound (game={Application.version}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+                $"ForceLoadCustomSongsPatch bound (game={SafeGetGameVersion()}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
         }
 
         return true;
@@ -190,12 +188,37 @@ public static class ForceLoadCustomSongsPatch
         }
     }
 
+    private static string SafeGetGameVersion()
+    {
+        try
+        {
+            return Application.version;
+        }
+        catch (Exception)
+        {
+            return "unknown";
+        }
+    }
+
+    private static MethodInfo ResolveParameterlessMethod(Type type, string name, BindingFlags flags)
+    {
+        if (type == null) return null;
+        try
+        {
+            return type.GetMethod(name, flags, null, Type.EmptyTypes, null);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static FieldInfo ResolveBoolField(Type type, BindingFlags flags, string[] candidates)
     {
         if (type == null) return null;
         foreach (var name in candidates)
         {
-            var field = type.GetField(name, flags);
+            var field = UnbeatableModEntry.ResolveField(type, name, flags);
             if (UnbeatableModEntry.IsWritableBoolField(field))
                 return field;
         }
@@ -207,7 +230,7 @@ public static class ForceLoadCustomSongsPatch
         if (type == null) return null;
         foreach (var name in candidates)
         {
-            var field = type.GetField(name, flags);
+            var field = UnbeatableModEntry.ResolveField(type, name, flags);
             if (field != null) return field;
         }
         return null;

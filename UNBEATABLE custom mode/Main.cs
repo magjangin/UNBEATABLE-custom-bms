@@ -11,7 +11,7 @@ namespace UnbeatableCustomMode;
 public class UnbeatableModEntry : MelonMod
 {
     private const string GameAssemblyName = "Assembly-CSharp";
-    private static readonly string[] UnlockAllMemberCandidates = { "unlockAll", "UnlockAll", "_unlockAll" };
+    private static readonly string[] UnlockAllMemberCandidates = { "unlockAll", "UnlockAll", "_unlockAll", "m_unlockAll" };
 
     internal static MelonLogger.Instance Log { get; private set; }
 
@@ -71,7 +71,7 @@ public class UnbeatableModEntry : MelonMod
             const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
             foreach (string name in UnlockAllMemberCandidates)
             {
-                FieldInfo field = progressionType.GetField(name, flags);
+                FieldInfo field = ResolveField(progressionType, name, flags);
                 if (IsWritableBoolField(field))
                 {
                     field.SetValue(null, true);
@@ -102,12 +102,29 @@ public class UnbeatableModEntry : MelonMod
     /// </summary>
     internal static Type ResolveGameType(string fullName, string simpleName)
     {
-        Type type = Type.GetType(fullName + ", " + GameAssemblyName, throwOnError: false);
-        if (type != null) return type;
+        try
+        {
+            Type type = Type.GetType(fullName + ", " + GameAssemblyName, throwOnError: false);
+            if (type != null) return type;
+        }
+        catch (Exception)
+        {
+            // Fall through to loaded-assembly scan if assembly binding fails.
+        }
 
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (!string.Equals(assembly.GetName().Name, GameAssemblyName, StringComparison.Ordinal)) continue;
+            string assemblyName;
+            try
+            {
+                assemblyName = assembly.GetName().Name;
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            if (!string.Equals(assemblyName, GameAssemblyName, StringComparison.Ordinal)) continue;
 
             Type[] types;
             try
@@ -133,6 +150,19 @@ public class UnbeatableModEntry : MelonMod
 
     internal static bool IsWritableBoolField(FieldInfo field) =>
         field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral;
+
+    internal static FieldInfo ResolveField(Type type, string name, BindingFlags flags)
+    {
+        if (type == null) return null;
+        try
+        {
+            return type.GetField(name, flags);
+        }
+        catch (AmbiguousMatchException)
+        {
+            return null;
+        }
+    }
 
     internal static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
     {

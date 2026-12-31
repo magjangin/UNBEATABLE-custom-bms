@@ -27,6 +27,8 @@ public sealed class BmsTiming
 
     public BmsTiming(BmsChart chart)
     {
+        if (chart == null) throw new ArgumentNullException(nameof(chart));
+
         double currentTime = 0.0;
         double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : 130.0;
         BpmTimeline.Add((0.0, currentBpm));
