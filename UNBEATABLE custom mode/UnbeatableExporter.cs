@@ -189,6 +189,7 @@ public static class UnbeatableExporter
 
     internal static void ClearReadOnly(string path)
     {
+        if (string.IsNullOrWhiteSpace(path)) return;
         var info = new FileInfo(path);
         if (info.Exists && info.IsReadOnly)
             info.IsReadOnly = false;
@@ -237,10 +238,12 @@ public static class UnbeatableExporter
         ReplaceFileAtomically(tmpPath, path);
     }
 
+    private static readonly char[] HeaderControlChars = { '\r', '\n', '\0' };
+
     private static string SanitizeHeaderValue(string value)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
-        if (value.IndexOf('\r') < 0 && value.IndexOf('\n') < 0) return value;
-        return value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (value.IndexOfAny(HeaderControlChars) < 0) return value;
+        return value.Replace('\r', ' ').Replace('\n', ' ').Replace("\0", string.Empty).Trim();
     }
 }

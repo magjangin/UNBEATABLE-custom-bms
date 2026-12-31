@@ -214,8 +214,14 @@ public static class HwaCacheStore
         {
             string baseName = name.Substring(0, name.Length - 4);
             return string.Equals(baseName, CacheFileName, StringComparison.OrdinalIgnoreCase) ||
-                IsManagedFileName(baseName);
+                IsManagedBaseFileName(baseName);
         }
+        return IsManagedBaseFileName(name);
+    }
+
+    private static bool IsManagedBaseFileName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
         if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             return true;
 

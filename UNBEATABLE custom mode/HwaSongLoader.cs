@@ -34,8 +34,19 @@ public static class HwaSongLoader
     {
         if (logger == null) return;
 
-        string gameRoot = MelonEnvironment.GameRootDirectory;
-        string persistentData = Application.persistentDataPath;
+        string gameRoot;
+        string persistentData;
+        try
+        {
+            gameRoot = MelonEnvironment.GameRootDirectory;
+            persistentData = Application.persistentDataPath;
+        }
+        catch (Exception ex)
+        {
+            logger.Warning($"HwaSongLoader: failed to query game/persistent directories ({ex.Message}) - skipping conversion.");
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(gameRoot) || string.IsNullOrWhiteSpace(persistentData))
         {
             logger.Warning("HwaSongLoader: GameRootDirectory or persistentDataPath is unavailable - skipping conversion.");
@@ -122,7 +133,7 @@ public static class HwaSongLoader
     {
         var orphans = HwaCacheStore.SelectOrphanedSongFolders(
             Directory.GetDirectories(customSongsRoot),
-            songDirs.Select(Path.GetFileName));
+            songDirs.Select(UnbeatableExporter.GetFolderName));
 
         foreach (var outDir in orphans)
         {

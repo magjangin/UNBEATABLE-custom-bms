@@ -11,11 +11,26 @@ if (!TryParseArguments(args, out var options, out int earlyExitCode))
 if (!ValidateInputs(options, out string difficulty))
     return 1;
 
-string outRoot = string.IsNullOrWhiteSpace(options.OutRoot)
-    ? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs")
-    : options.OutRoot;
+string outRoot;
+if (options.OutRoot != null)
+{
+    if (string.IsNullOrWhiteSpace(options.OutRoot))
+    {
+        Console.Error.WriteLine("Invalid --out value: path cannot be empty.");
+        return 1;
+    }
+    outRoot = options.OutRoot;
+}
+else
+{
+    string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    if (string.IsNullOrWhiteSpace(userProfile))
+    {
+        Console.Error.WriteLine("Cannot determine user profile directory; specify --out <CustomSongsRoot>.");
+        return 1;
+    }
+    outRoot = Path.Combine(userProfile, "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
+}
 
 string songFolder;
 string audioFileName;
@@ -183,6 +198,12 @@ static bool ValidateInputs(CliOptions options, out string difficulty)
 
 static bool TryResolveDifficulty(CliOptions options, out string difficulty)
 {
+    if (string.IsNullOrWhiteSpace(options.DifficultyArg))
+    {
+        Console.Error.WriteLine("Invalid --difficulty value: name cannot be empty.");
+        difficulty = null;
+        return false;
+    }
     if (options.DifficultyArg.Equals("auto", StringComparison.OrdinalIgnoreCase))
     {
         difficulty = ChartConversion.ResolveDifficulty(options.BmsPath, options.SongFolderName, LogWarn);
