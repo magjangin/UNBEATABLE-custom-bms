@@ -35,7 +35,7 @@ public static class HwaCacheStore
 
         try
         {
-            string[] lines = File.ReadAllLines(cachePath);
+            string[] lines = BmsParser.ReadAllLinesShared(cachePath);
             if (lines.Length == 0 || !string.Equals(lines[0].Trim(), "#version=" + expectedVersion, StringComparison.Ordinal))
                 return entries;
 
@@ -206,9 +206,13 @@ public static class HwaCacheStore
     private static bool IsManagedFileName(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
-            name.EndsWith(".txt.tmp", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, CacheFileName + ".tmp", StringComparison.OrdinalIgnoreCase))
+        if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        {
+            string baseName = name.Substring(0, name.Length - 4);
+            return string.Equals(baseName, CacheFileName, StringComparison.OrdinalIgnoreCase) ||
+                IsManagedFileName(baseName);
+        }
+        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             return true;
 
         foreach (var media in MirroredMediaFileNames)
@@ -248,13 +252,19 @@ public static class HwaCacheStore
 
         try
         {
+            ChartConversion.ClearReadOnly(tmpPath);
             File.WriteAllLines(tmpPath, lines);
         }
         catch
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    ChartConversion.ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
             }
             throw;
         }

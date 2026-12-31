@@ -178,10 +178,18 @@ public static class UnbeatableExporter
     internal static string GetFolderName(string path) =>
         Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
+    internal static void ClearReadOnly(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.Exists && info.IsReadOnly)
+            info.IsReadOnly = false;
+    }
+
     internal static void ReplaceFileAtomically(string tmpPath, string targetPath)
     {
         try
         {
+            ClearReadOnly(targetPath);
             if (File.Exists(targetPath))
                 File.Replace(tmpPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
             else
@@ -191,7 +199,12 @@ public static class UnbeatableExporter
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
             }
         }
     }
@@ -201,13 +214,19 @@ public static class UnbeatableExporter
         string tmpPath = path + ".tmp";
         try
         {
+            ClearReadOnly(tmpPath);
             File.WriteAllText(tmpPath, text, Utf8NoBom);
         }
         catch
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
             }
             throw;
         }

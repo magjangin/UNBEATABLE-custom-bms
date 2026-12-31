@@ -29,13 +29,26 @@ public static class BmsParser
     /// </summary>
     private const int MaxInitialReadBufferBytes = 1024 * 1024;
 
-    private static byte[] ReadAllBytesShared(string path)
+    internal static byte[] ReadAllBytesShared(string path)
     {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var buffer = new MemoryStream((int)Math.Min(Math.Max(0L, stream.Length), MaxInitialReadBufferBytes)))
         {
             stream.CopyTo(buffer);
             return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+        }
+    }
+
+    internal static string[] ReadAllLinesShared(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            string line;
+            while ((line = reader.ReadLine()) != null)
+                lines.Add(line);
+            return lines.ToArray();
         }
     }
 

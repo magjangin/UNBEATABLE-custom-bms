@@ -39,9 +39,11 @@ public static class ChartConversion
     // Cached because Path.GetInvalidFileNameChars() allocates a fresh array copy on every call.
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
+    private static readonly char[] CrossPlatformInvalidFileNameChars = { '<', '>', ':', '"', '/', '\\', '|', '?', '*' };
+
     private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
@@ -488,8 +490,12 @@ public static class ChartConversion
         // Windows strips trailing dots/spaces on directory and file creation, which causes cache/path mismatches.
         char last = name[name.Length - 1];
         if (last == '.' || char.IsWhiteSpace(last)) return false;
-        if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
+        if (name.IndexOfAny(CrossPlatformInvalidFileNameChars) >= 0) return false;
         if (name.IndexOfAny(InvalidFileNameChars) >= 0) return false;
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (name[i] < 0x20) return false;
+        }
         return !IsWindowsReservedName(trimmed);
     }
 
@@ -591,29 +597,48 @@ public static class ChartConversion
         if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
             return false;
 
+        var srcInfo = new FileInfo(src);
         if (File.Exists(dest))
         {
-            var s = new FileInfo(src);
-            var d = new FileInfo(dest);
-            if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc)
+            var destInfo = new FileInfo(dest);
+            if (srcInfo.Length == destInfo.Length && srcInfo.LastWriteTimeUtc == destInfo.LastWriteTimeUtc)
                 return false;
         }
 
-        // File.Copy also copies the read-only flag (songs taken from a CD, a zip or some sync folders). A read-only
-        // copy can be neither overwritten when the song changes nor pruned when it is removed, so never leave one.
-        ClearReadOnly(dest);
-        File.Copy(src, dest, overwrite: true);
-        ClearReadOnly(dest);
+        // Copy via a shared read stream into a temp file and atomically replace so an open audio/image
+        // editor does not cause sharing violations and an interrupted copy never leaves a partial file.
+        // Do not copy the read-only flag (songs taken from a CD, a zip or some sync folders).
+        string tmpPath = dest + ".tmp";
+        try
+        {
+            ClearReadOnly(tmpPath);
+            using (var input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var output = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                input.CopyTo(output);
+            }
+            File.SetLastWriteTimeUtc(tmpPath, srcInfo.LastWriteTimeUtc);
+        }
+        catch
+        {
+            if (File.Exists(tmpPath))
+            {
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
+            }
+            throw;
+        }
+
+        UnbeatableExporter.ReplaceFileAtomically(tmpPath, dest);
         return true;
     }
 
     /// <summary>Drops the read-only flag from a file the mod generated, so it can be replaced or deleted.</summary>
-    public static void ClearReadOnly(string path)
-    {
-        var info = new FileInfo(path);
-        if (info.Exists && info.IsReadOnly)
-            info.IsReadOnly = false;
-    }
+    public static void ClearReadOnly(string path) => UnbeatableExporter.ClearReadOnly(path);
 
     public static string StripHoldEndSuffix(string name)
     {
