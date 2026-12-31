@@ -343,7 +343,5 @@ public static class BmsParser
     // aborting the whole song (BPM <= 0 or Infinity/NaN would corrupt timestamps).
     private static bool TryParsePositive(string s, out double value) =>
         double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
-        !double.IsNaN(value) &&
-        !double.IsInfinity(value) &&
-        value > 0;
+        BmsTiming.IsFinitePositive(value);
 }

@@ -124,7 +124,7 @@ public static class HwaSongLoader
 
         foreach (var outDir in orphans)
         {
-            string songName = Path.GetFileName(outDir);
+            string songName = UnbeatableExporter.GetFolderName(outDir);
             bool removed = HwaCacheStore.DeleteOwnedFiles(
                 outDir,
                 (path, ex) => logger.Warning($"'{songName}': could not remove orphaned '{Path.GetFileName(path)}' ({ex.Message}) - will retry next launch."));
@@ -139,7 +139,7 @@ public static class HwaSongLoader
 
     private static void ConvertOne(string songDir, string customSongsRoot, ConversionStats stats, MelonLogger.Instance logger)
     {
-        string songName = Path.GetFileName(songDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string songName = UnbeatableExporter.GetFolderName(songDir);
         if (!ChartConversion.IsValidSongFolderName(songName))
         {
             logger.Warning($"Skipping folder '{songName}' - invalid or reserved Windows folder name.");
@@ -407,16 +407,8 @@ public static class HwaSongLoader
 
     private static bool TryDeleteFile(string path, string songName, string description, MelonLogger.Instance logger)
     {
-        try
-        {
-            ChartConversion.ClearReadOnly(path);
-            File.Delete(path);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            logger.Warning($"'{songName}': could not remove {description} ({ex.Message}) - continuing.");
-            return false;
-        }
+        return HwaCacheStore.TryDelete(
+            path,
+            (_, ex) => logger.Warning($"'{songName}': could not remove {description} ({ex.Message}) - continuing."));
     }
 }

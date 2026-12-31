@@ -246,7 +246,7 @@ public static class ChartConversion
                 }
 
                 double t = timing.GetTime(measure, (double)i / tokens.Count);
-                if (!IsExportableTime(t))
+                if (!BmsTiming.IsExportableTime(t))
                 {
                     logWarning?.Invoke($"'{songName}': measure {measure} channel 18 hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
                     continue;
@@ -256,11 +256,6 @@ public static class ChartConversion
         }
         return events;
     }
-
-    // The [HitObjects] time column is written with "F0": Infinity/NaN would be emitted as text, and anything
-    // past int.MaxValue ms does not fit the integer column the game parses.
-    private static bool IsExportableTime(double timeMs) =>
-        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private readonly record struct RawHit(double TimeMs, int Seq, int Height, int Side, string BaseType);
 
@@ -331,7 +326,7 @@ public static class ChartConversion
 
                     string name = StripHoldEndSuffix(SafeGetFileNameWithoutExtension(filename));
                     double t = timing.GetTime(measure, (double)i / tokens.Count);
-                    if (!IsExportableTime(t))
+                    if (!BmsTiming.IsExportableTime(t))
                     {
                         logWarning?.Invoke($"'{songName}': measure {measure} channel {channel} hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
                         continue;

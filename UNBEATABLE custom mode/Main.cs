@@ -72,21 +72,13 @@ public class UnbeatableModEntry : MelonMod
             foreach (string name in UnlockAllMemberCandidates)
             {
                 FieldInfo field = progressionType.GetField(name, flags);
-                if (field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral)
+                if (IsWritableBoolField(field))
                 {
                     field.SetValue(null, true);
                     return;
                 }
 
-                PropertyInfo prop = null;
-                try
-                {
-                    prop = progressionType.GetProperty(name, flags);
-                }
-                catch (AmbiguousMatchException)
-                {
-                    continue;
-                }
+                PropertyInfo prop = ResolveProperty(progressionType, name, flags);
                 if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0)
                 {
                     prop.SetValue(null, true);
@@ -137,5 +129,21 @@ public class UnbeatableModEntry : MelonMod
         }
 
         return null;
+    }
+
+    internal static bool IsWritableBoolField(FieldInfo field) =>
+        field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral;
+
+    internal static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
+    {
+        if (type == null) return null;
+        try
+        {
+            return type.GetProperty(name, flags);
+        }
+        catch (AmbiguousMatchException)
+        {
+            return null;
+        }
     }
 }

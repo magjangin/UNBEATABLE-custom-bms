@@ -50,12 +50,12 @@ public static class ForceLoadCustomSongsPatch
         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
         CustomCategoryFieldCandidates);
 
-    private static readonly PropertyInfo SelectableCategoriesProperty = ResolveProperty(
+    private static readonly PropertyInfo SelectableCategoriesProperty = UnbeatableModEntry.ResolveProperty(
         DatabaseType,
         "SelectableCategories",
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-    private static readonly PropertyInfo InstanceProperty = ResolveProperty(
+    private static readonly PropertyInfo InstanceProperty = UnbeatableModEntry.ResolveProperty(
         DatabaseType,
         "Instance",
         BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
@@ -190,26 +190,13 @@ public static class ForceLoadCustomSongsPatch
         }
     }
 
-    private static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
-    {
-        if (type == null) return null;
-        try
-        {
-            return type.GetProperty(name, flags);
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
-    }
-
     private static FieldInfo ResolveBoolField(Type type, BindingFlags flags, string[] candidates)
     {
         if (type == null) return null;
         foreach (var name in candidates)
         {
             var field = type.GetField(name, flags);
-            if (field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral)
+            if (UnbeatableModEntry.IsWritableBoolField(field))
                 return field;
         }
         return null;

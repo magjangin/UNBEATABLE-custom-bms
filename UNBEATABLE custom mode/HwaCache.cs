@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using BmsToUnbeatable;
 
 namespace UnbeatableCustomMode;
 
@@ -108,7 +109,7 @@ public static class HwaCacheStore
         foreach (var dir in customSongDirs)
         {
             if (string.IsNullOrWhiteSpace(dir)) continue;
-            string name = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            string name = UnbeatableExporter.GetFolderName(dir);
             if (!live.Contains(name) && IsConvertedSongFolder(dir))
                 orphans.Add(dir);
         }
@@ -186,7 +187,7 @@ public static class HwaCacheStore
         return true;
     }
 
-    private static bool TryDelete(string path, Action<string, Exception> onDeleteFailed)
+    internal static bool TryDelete(string path, Action<string, Exception> onDeleteFailed)
     {
         try
         {
@@ -248,18 +249,16 @@ public static class HwaCacheStore
         try
         {
             File.WriteAllLines(tmpPath, lines);
-            if (File.Exists(cachePath))
-                File.Replace(tmpPath, cachePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
-            else
-                File.Move(tmpPath, cachePath);
         }
-        finally
+        catch
         {
             if (File.Exists(tmpPath))
             {
                 try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
             }
+            throw;
         }
+        UnbeatableExporter.ReplaceFileAtomically(tmpPath, cachePath);
     }
 
     private static bool IsValidCacheEntry(HwaCacheEntry entry) =>
