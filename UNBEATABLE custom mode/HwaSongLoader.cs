@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using BmsToUnbeatable;
 using MelonLoader;
 using MelonLoader.Utils;
@@ -34,8 +33,19 @@ public static class HwaSongLoader
     {
         if (logger == null) return;
 
-        string gameRoot = MelonEnvironment.GameRootDirectory;
-        string persistentData = Application.persistentDataPath;
+        string gameRoot;
+        string persistentData;
+        try
+        {
+            gameRoot = MelonEnvironment.GameRootDirectory;
+            persistentData = Application.persistentDataPath;
+        }
+        catch (Exception ex)
+        {
+            logger.Warning($"HwaSongLoader: failed to query game/persistent directories ({ex.Message}) - skipping conversion.");
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(gameRoot) || string.IsNullOrWhiteSpace(persistentData))
         {
             logger.Warning("HwaSongLoader: GameRootDirectory or persistentDataPath is unavailable - skipping conversion.");
@@ -120,9 +130,13 @@ public static class HwaSongLoader
     /// </summary>
     private static void PruneOrphanedSongs(string customSongsRoot, string[] songDirs, ConversionStats stats, MelonLogger.Instance logger)
     {
+        var liveSongNames = new string[songDirs.Length];
+        for (int i = 0; i < songDirs.Length; i++)
+            liveSongNames[i] = UnbeatableExporter.GetFolderName(songDirs[i]);
+
         var orphans = HwaCacheStore.SelectOrphanedSongFolders(
             Directory.GetDirectories(customSongsRoot),
-            songDirs.Select(Path.GetFileName));
+            liveSongNames);
 
         foreach (var outDir in orphans)
         {
@@ -150,14 +164,17 @@ public static class HwaSongLoader
 
         string[] songFiles = Directory.GetFiles(songDir);
 
-        var bmsPaths = songFiles
-            .Where(ChartConversion.IsBmsFile)
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var bmsPaths = new List<string>();
+        for (int i = 0; i < songFiles.Length; i++)
+        {
+            if (ChartConversion.IsBmsFile(songFiles[i]))
+                bmsPaths.Add(songFiles[i]);
+        }
         if (bmsPaths.Count == 0)
         {
             return;
         }
+        bmsPaths.Sort(StringComparer.OrdinalIgnoreCase);
 
         string audioPath = ChartConversion.SelectAudioFile(songFiles);
         if (audioPath == null)
@@ -213,10 +230,15 @@ public static class HwaSongLoader
             PruneStaleAudio(existingOutFiles, audioFileName, songName, logger);
 
         SyncCover(songDir, outDir, songName, charts, logger);
-        SyncOptionalMedia(songDir, outDir, "video.mp4", songName, logger);
-        SyncOptionalMedia(songDir, outDir, "video.webm", songName, logger);
+        SyncOptionalMedia(songDir, outDir, HwaCacheStore.VideoMp4FileName, songName, logger);
+        SyncOptionalMedia(songDir, outDir, HwaCacheStore.VideoWebmFileName, songName, logger);
 
-        PruneStaleCharts(existingOutFiles, songName, charts.Claimed.Keys.Concat(charts.Preserved), logger);
+        var liveDifficulties = new List<string>(charts.Claimed.Count + charts.Preserved.Count);
+        foreach (var diff in charts.Claimed.Keys)
+            liveDifficulties.Add(diff);
+        foreach (var diff in charts.Preserved)
+            liveDifficulties.Add(diff);
+        PruneStaleCharts(existingOutFiles, songName, liveDifficulties, logger);
     }
 
     /// <summary>What became of each difficulty of one song during this run.</summary>
@@ -358,13 +380,13 @@ public static class HwaSongLoader
     /// </summary>
     private static void SyncCover(string songDir, string outDir, string songName, SongCharts charts, MelonLogger.Instance logger)
     {
-        string stageCover = File.Exists(Path.Combine(songDir, "cover.png"))
+        string stageCover = File.Exists(Path.Combine(songDir, HwaCacheStore.CoverFileName))
             ? null
             : ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
-            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, "cover.png"), songName, "cover.png", logger);
+            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, HwaCacheStore.CoverFileName), songName, HwaCacheStore.CoverFileName, logger);
         else
-            SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
+            SyncOptionalMedia(songDir, outDir, HwaCacheStore.CoverFileName, songName, logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)

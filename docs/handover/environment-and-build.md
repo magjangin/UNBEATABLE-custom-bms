@@ -1,11 +1,11 @@
 # 환경 · 버전 · 빌드 · 배포
 
-> 최종 갱신: `2026-12-31` (`v0.5.9`, Build ID `27282936` 재대조).
+> 최종 갱신: `2026-12-31` (`v0.5.10`, Build ID `27282936` 재대조).
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 168개 테스트)
-- **버전:** `0.5.9` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 183개 테스트)
+- **버전:** `0.5.10` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
 - **버전 정책:** 버그 수정·업데이트 내성·최적화는 패치, 새 기능은 마이너를 올린다. 패치 번호가 10을 넘어가도 마이너를 올린다(`v0.2.22` → `v0.3.0`). `v0.4.0`은 고아 곡 정리(`PruneOrphanedSongs`)라는 새 기능 때문에 마이너를 올렸다.
 - **솔루션:** `UNBEATABLE custom mode.slnx`
 - **git 원격:**
@@ -24,9 +24,9 @@
 
 | 게임 | 설치 경로 | AppID | Steam Build ID (실측) | AutoUpdateBehavior | .acf 읽기 전용 |
 | --- | --- | --- | --- | --- | --- |
-| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **27282936** (기존 `26986697`에서 시그니처 변경 없음 확인) | 0 | 아니오 |
+| UNBEATABLE | `H:\steam\steamapps\common\UNBEATABLE` | 2240620 | **27282936** (기존 `26986697`에서 시그니처 변경 없음 확인) | 1 (`2026-12-31` 실측) | 아니오 |
 
-- **고정 여부:** 고정 안 됨 — `AutoUpdateBehavior`가 `0`(항상 자동 업데이트)이고 `.acf`가 읽기 전용이 아니면 스팀이 게임을 업데이트할 수 있다. 업데이트되면 위 Build ID와 달라지므로 먼저 `appmanifest_2240620.acf`의 `buildid`를 비교할 것.
+- **고정 여부:** `.acf`의 `AutoUpdateBehavior`가 `1`(실행 시에만 업데이트)이며 읽기 전용이 아니므로, 게임 업데이트 시 Build ID가 달라질 수 있다. 작업 전 `appmanifest_2240620.acf`의 `buildid`를 비교할 것.
 - **DepotDownloader 다운그레이드:** 이 폴더에서 다운그레이드 기록은 찾지 못했다(**미확인**). 버전을 고정하려면 DepotDownloader로 위 Build ID의 매니페스트를 받아 두고, `.acf`를 읽기 전용으로 바꿔 업데이트를 막는다.
 
 ## 3. 런타임 백엔드 및 디컴파일 경로
@@ -36,8 +36,8 @@
   - 컴파일 참조: `MelonLoader.dll`·`0Harmony.dll`(HarmonyX `2.10.2`)·`UnityEngine.dll`·`UnityEngine.CoreModule.dll`. **`Assembly-CSharp.dll`은 일부러 참조하지 않는다**(풀코스 5회차, 게임 타입은 런타임 리플렉션). 시그니처 확인용 디컴파일 대상은 여전히 `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`.
 - **프로젝트 타깃 및 구성:**
   - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
-  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.5.9</Version>`, `ModMetadata.cs` 포함 6개 코어 파일 링크)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 9개를 링크하여 168개 테스트 직접 검증)
+  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.5.10</Version>`, `ModMetadata.cs` 포함 8개 공유 파일 링크)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 9개를 링크하여 183개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"

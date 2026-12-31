@@ -150,8 +150,10 @@ public sealed class BmsChart
     private static int LcmCapped(int a, int b, int cap)
     {
         if (a <= 0 || b <= 0) return Math.Max(a, b);
-        long lcm = (long)a / Gcd(a, b) * b;
-        return lcm > cap ? Math.Min(cap, Math.Max(a, b)) : (int)lcm;
+        int reduced = a / Gcd(a, b);
+        if (reduced > cap / b)
+            return Math.Min(cap, Math.Max(a, b));
+        return reduced * b;
     }
 
     private static int Gcd(int a, int b)

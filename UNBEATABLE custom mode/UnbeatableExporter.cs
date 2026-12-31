@@ -25,8 +25,16 @@ public static class UnbeatableExporter
 
     // x chosen so that (x * 6 / 512) + 1 lands on lane 5 (Flip).
     private const int FlipX = 380;
+    private const int OsuYCenter = 192;
+    private const int HitObjectCircle = 1;
+    private const int HitObjectHold = 128;
+    private const int Channel18RealTurnHitSound = 0;
+    private const int Channel18NothingHitSound = 2;
+    private const double MsPerMinute = 60000.0;
+    private const string BrawlHitSample = "3";
+    private const string NormalHitSample = "0";
 
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    internal static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     public static void Export(
         BmsChart chart,
@@ -90,7 +98,7 @@ public static class UnbeatableExporter
         foreach (var (timeMs, bpm) in timing.BpmTimeline)
         {
             if (!BmsTiming.IsFinite(timeMs) || !BmsTiming.IsFinitePositive(bpm)) continue;
-            double beatLength = 60000.0 / bpm;
+            double beatLength = MsPerMinute / bpm;
             if (!BmsTiming.IsFinitePositive(beatLength)) continue;
             sb.AppendFormat(CultureInfo.InvariantCulture, "{0:F0},{1:F6},4,1,0,100,1,0\r\n", timeMs, beatLength);
         }
@@ -125,7 +133,7 @@ public static class UnbeatableExporter
                 timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
         }
 
-        timeline.Sort((a, b) =>
+        timeline.Sort(static (a, b) =>
         {
             int cmp = a.TimeMs.CompareTo(b.TimeMs);
             if (cmp != 0) return cmp;
@@ -151,18 +159,19 @@ public static class UnbeatableExporter
 
             if (kind != HitKind.Note || note.SideIndex != currentSide)
             {
-                sb.Append(separator).AppendFormat(CultureInfo.InvariantCulture, "{0},192,{1:F0},1,{2},0:0:0:0:",
-                    FlipX, timeMs, kind == HitKind.CenterCamera ? 2 : 0);
+                sb.Append(separator).AppendFormat(CultureInfo.InvariantCulture, "{0},{1},{2:F0},{3},{4},0:0:0:0:",
+                    FlipX, OsuYCenter, timeMs, HitObjectCircle,
+                    kind == HitKind.CenterCamera ? Channel18NothingHitSound : Channel18RealTurnHitSound);
                 separator = "\r\n";
                 if (kind != HitKind.CenterCamera) currentSide = 1 - currentSide;
             }
             if (kind != HitKind.Note) continue;
 
-            sb.Append(separator).AppendFormat(CultureInfo.InvariantCulture, "{0},192,{1:F0},{2},{3},",
-                XForHeight[note.HeightIndex], timeMs, note.IsHoldType ? 128 : 1, note.HitSound);
+            sb.Append(separator).AppendFormat(CultureInfo.InvariantCulture, "{0},{1},{2:F0},{3},{4},",
+                XForHeight[note.HeightIndex], OsuYCenter, timeMs, note.IsHoldType ? HitObjectHold : HitObjectCircle, note.HitSound);
             if (note.EndTimeMs.HasValue)
                 sb.AppendFormat(CultureInfo.InvariantCulture, "{0:F0}:", note.EndTimeMs.Value);
-            sb.Append(note.IsBrawl ? "3" : "0").Append(":0:0:0:");
+            sb.Append(note.IsBrawl ? BrawlHitSample : NormalHitSample).Append(":0:0:0:");
             separator = "\r\n";
         }
     }
@@ -180,9 +189,21 @@ public static class UnbeatableExporter
 
     internal static void ClearReadOnly(string path)
     {
+        if (string.IsNullOrWhiteSpace(path)) return;
         var info = new FileInfo(path);
         if (info.Exists && info.IsReadOnly)
             info.IsReadOnly = false;
+    }
+
+    internal static void TryDeleteTempFile(string tmpPath)
+    {
+        if (string.IsNullOrWhiteSpace(tmpPath) || !File.Exists(tmpPath)) return;
+        try
+        {
+            ClearReadOnly(tmpPath);
+            File.Delete(tmpPath);
+        }
+        catch { /* best-effort cleanup */ }
     }
 
     internal static void ReplaceFileAtomically(string tmpPath, string targetPath)
@@ -197,15 +218,7 @@ public static class UnbeatableExporter
         }
         finally
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            TryDeleteTempFile(tmpPath);
         }
     }
 
@@ -219,24 +232,18 @@ public static class UnbeatableExporter
         }
         catch
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            TryDeleteTempFile(tmpPath);
             throw;
         }
         ReplaceFileAtomically(tmpPath, path);
     }
 
+    private static readonly char[] HeaderControlChars = { '\r', '\n', '\0' };
+
     private static string SanitizeHeaderValue(string value)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
-        if (value.IndexOf('\r') < 0 && value.IndexOf('\n') < 0) return value;
-        return value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (value.IndexOfAny(HeaderControlChars) < 0) return value;
+        return value.Replace('\r', ' ').Replace('\n', ' ').Replace("\0", string.Empty).Trim();
     }
 }

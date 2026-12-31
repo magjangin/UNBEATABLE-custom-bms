@@ -7,7 +7,7 @@ public static class ModMetadata
 {
     public const string Name = "UNBEATABLE Custom Mode";
     public const string Author = "hwa";
-    public const string Version = "0.5.9";
+    public const string Version = "0.5.10";
     public const string AssemblyVersion = Version + ".0";
     public const string CacheFormatVersion = "v" + Version;
 }

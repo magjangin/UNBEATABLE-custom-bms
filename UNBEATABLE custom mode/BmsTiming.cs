@@ -13,6 +13,10 @@ namespace BmsToUnbeatable;
 public sealed class BmsTiming
 {
     private const double FracEpsilon = 1e-9;
+    private const double BpmDedupEpsilon = 1e-6;
+    private const double DefaultBpm = 130.0;
+    private const double MsPerMeasureAtOneBpm = 240000.0;
+    private const double StopUnitsPerMeasure = 192.0;
 
     // ArrivalTime is the pre-STOP time when the playhead first reaches Fraction.
     // DepartureTime is the post-STOP time after any STOPs at Fraction have elapsed.
@@ -30,7 +34,7 @@ public sealed class BmsTiming
         if (chart == null) throw new ArgumentNullException(nameof(chart));
 
         double currentTime = 0.0;
-        double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : 130.0;
+        double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : DefaultBpm;
         BpmTimeline.Add((0.0, currentBpm));
 
         int lastMeasure = Math.Max(0, chart.MaxMeasure);
@@ -54,7 +58,7 @@ public sealed class BmsTiming
             breakpoints.Clear();
             breakpoints.Add(new Breakpoint(0.0, currentTime, currentTime, currentBpm));
             if (events.Count == 0)
-                currentTime += lengthRatio * 240000.0 / currentBpm;
+                currentTime += lengthRatio * MsPerMeasureAtOneBpm / currentBpm;
             else
                 AddBreakpoints(events, lengthRatio, breakpoints, ref currentTime, ref currentBpm);
             _measureBreakpoints[measure] = breakpoints.ToArray();
@@ -108,11 +112,11 @@ public sealed class BmsTiming
         double prevFrac = 0.0;
         foreach (var ev in events)
         {
-            double arrivalTime = time + (ev.Frac - prevFrac) * lengthRatio * 240000.0 / bpm;
+            double arrivalTime = time + (ev.Frac - prevFrac) * lengthRatio * MsPerMeasureAtOneBpm / bpm;
             double departureTime = arrivalTime;
             double bpmAfter = bpm;
             if (ev.Kind == EventKind.Stop)
-                departureTime += ev.Value * (240000.0 / bpm) / 192.0;
+                departureTime += ev.Value * (MsPerMeasureAtOneBpm / bpm) / StopUnitsPerMeasure;
             else
                 bpmAfter = ev.Value;
 
@@ -139,7 +143,7 @@ public sealed class BmsTiming
             if (ev.Kind == EventKind.Bpm)
                 RecordBpmPoint(arrivalTime, bpmAfter);
         }
-        time += (1.0 - prevFrac) * lengthRatio * 240000.0 / bpm;
+        time += (1.0 - prevFrac) * lengthRatio * MsPerMeasureAtOneBpm / bpm;
     }
 
     public double GetTime(int measure, double fraction)
@@ -149,7 +153,7 @@ public sealed class BmsTiming
         if (measure >= _measureBreakpoints.Length)
         {
             double extraMeasures = (measure - _measureBreakpoints.Length) + fraction;
-            return _endTimeMs + extraMeasures * 240000.0 / _endBpm;
+            return _endTimeMs + extraMeasures * MsPerMeasureAtOneBpm / _endBpm;
         }
 
         var breakpoints = _measureBreakpoints[measure];
@@ -185,7 +189,7 @@ public sealed class BmsTiming
         if (Math.Abs(chosen.Fraction - fraction) < FracEpsilon)
             return chosen.ArrivalTime;
 
-        return chosen.DepartureTime + (fraction - chosen.Fraction) * lengthRatio * 240000.0 / chosen.BpmAfter;
+        return chosen.DepartureTime + (fraction - chosen.Fraction) * lengthRatio * MsPerMeasureAtOneBpm / chosen.BpmAfter;
     }
 
     private void RecordBpmPoint(double timeMs, double bpm)
@@ -196,12 +200,12 @@ public sealed class BmsTiming
         if (BpmTimeline.Count > 0)
         {
             var last = BpmTimeline[BpmTimeline.Count - 1];
-            if (Math.Abs(timeMs - last.TimeMs) < 1e-6)
+            if (Math.Abs(timeMs - last.TimeMs) < BpmDedupEpsilon)
             {
                 BpmTimeline[BpmTimeline.Count - 1] = (last.TimeMs, bpm);
                 return;
             }
-            if (Math.Abs(bpm - last.Bpm) < 1e-6)
+            if (Math.Abs(bpm - last.Bpm) < BpmDedupEpsilon)
                 return;
         }
         BpmTimeline.Add((timeMs, bpm));

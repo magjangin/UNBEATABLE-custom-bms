@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using BmsToUnbeatable;
 
 namespace UnbeatableCustomMode;
@@ -79,8 +78,12 @@ public static class HwaCacheStore
         return true;
     }
 
+    public const string CoverFileName = "cover.png";
+    public const string VideoMp4FileName = "video.mp4";
+    public const string VideoWebmFileName = "video.webm";
+
     /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
-    public static readonly string[] MirroredMediaFileNames = { "cover.png", "video.mp4", "video.webm" };
+    public static readonly string[] MirroredMediaFileNames = { CoverFileName, VideoMp4FileName, VideoWebmFileName };
 
     /// <summary>True when <paramref name="outDir"/> holds a ".hwa-cache", i.e. this mod created it.</summary>
     public static bool IsConvertedSongFolder(string outDir) =>
@@ -210,8 +213,14 @@ public static class HwaCacheStore
         {
             string baseName = name.Substring(0, name.Length - 4);
             return string.Equals(baseName, CacheFileName, StringComparison.OrdinalIgnoreCase) ||
-                IsManagedFileName(baseName);
+                IsManagedBaseFileName(baseName);
         }
+        return IsManagedBaseFileName(name);
+    }
+
+    private static bool IsManagedBaseFileName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
         if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             return true;
 
@@ -236,8 +245,16 @@ public static class HwaCacheStore
 
         string cachePath = Path.Combine(outDir, CacheFileName);
         string tmpPath = cachePath + ".tmp";
-        var lines = new List<string> { "#version=" + version };
-        foreach (var e in entries.Where(IsValidCacheEntry).OrderBy(x => x.Difficulty, StringComparer.OrdinalIgnoreCase))
+        var validEntries = new List<HwaCacheEntry>();
+        foreach (var entry in entries)
+        {
+            if (IsValidCacheEntry(entry))
+                validEntries.Add(entry);
+        }
+        validEntries.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Difficulty, b.Difficulty));
+
+        var lines = new List<string>(validEntries.Count + 1) { "#version=" + version };
+        foreach (var e in validEntries)
         {
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,
@@ -253,19 +270,11 @@ public static class HwaCacheStore
         try
         {
             ChartConversion.ClearReadOnly(tmpPath);
-            File.WriteAllLines(tmpPath, lines);
+            File.WriteAllLines(tmpPath, lines, UnbeatableExporter.Utf8NoBom);
         }
         catch
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ChartConversion.ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            UnbeatableExporter.TryDeleteTempFile(tmpPath);
             throw;
         }
         UnbeatableExporter.ReplaceFileAtomically(tmpPath, cachePath);

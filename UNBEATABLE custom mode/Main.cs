@@ -79,7 +79,7 @@ public class UnbeatableModEntry : MelonMod
                 }
 
                 PropertyInfo prop = ResolveProperty(progressionType, name, flags);
-                if (prop != null && prop.CanWrite && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0)
+                if (IsWritableStaticBoolProperty(prop))
                 {
                     prop.SetValue(null, true);
                     return;
@@ -102,18 +102,29 @@ public class UnbeatableModEntry : MelonMod
     /// </summary>
     internal static Type ResolveGameType(string fullName, string simpleName)
     {
-        try
+        if (string.IsNullOrWhiteSpace(fullName) && string.IsNullOrWhiteSpace(simpleName))
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(fullName))
         {
-            Type type = Type.GetType(fullName + ", " + GameAssemblyName, throwOnError: false);
-            if (type != null) return type;
+            try
+            {
+                Type type = Type.GetType(fullName + ", " + GameAssemblyName, throwOnError: false);
+                if (type != null) return type;
+            }
+            catch (Exception)
+            {
+                // Fall through to loaded-assembly scan if assembly binding fails.
+            }
         }
-        catch (Exception)
-        {
-            // Fall through to loaded-assembly scan if assembly binding fails.
-        }
+
+        if (string.IsNullOrWhiteSpace(simpleName))
+            return null;
 
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
+            if (assembly == null || assembly.IsDynamic) continue;
+
             string assemblyName;
             try
             {
@@ -135,6 +146,10 @@ public class UnbeatableModEntry : MelonMod
             {
                 types = ex.Types;
             }
+            catch (Exception)
+            {
+                continue;
+            }
 
             if (types == null) continue;
 
@@ -150,6 +165,13 @@ public class UnbeatableModEntry : MelonMod
 
     internal static bool IsWritableBoolField(FieldInfo field) =>
         field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral;
+
+    internal static bool IsWritableStaticBoolProperty(PropertyInfo prop) =>
+        prop != null &&
+        prop.CanWrite &&
+        prop.PropertyType == typeof(bool) &&
+        prop.GetIndexParameters().Length == 0 &&
+        prop.GetSetMethod(nonPublic: true)?.IsStatic == true;
 
     internal static FieldInfo ResolveField(Type type, string name, BindingFlags flags)
     {

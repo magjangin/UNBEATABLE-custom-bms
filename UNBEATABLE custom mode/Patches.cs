@@ -28,6 +28,12 @@ public static class ForceLoadCustomSongsPatch
     private static readonly string[] CustomCategoryFieldCandidates =
         { "customCategory", "_customCategory", "m_customCategory" };
 
+    private static readonly string[] SelectableCategoriesPropertyCandidates =
+        { "SelectableCategories", "selectableCategories", "_selectableCategories" };
+
+    private static readonly string[] InstancePropertyCandidates =
+        { "Instance", "instance", "_instance" };
+
     private static readonly Type DatabaseType =
         UnbeatableModEntry.ResolveGameType("Arcade.UI.SongSelect.ArcadeSongDatabase", "ArcadeSongDatabase");
 
@@ -48,15 +54,15 @@ public static class ForceLoadCustomSongsPatch
         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
         CustomCategoryFieldCandidates);
 
-    private static readonly PropertyInfo SelectableCategoriesProperty = UnbeatableModEntry.ResolveProperty(
+    private static readonly PropertyInfo SelectableCategoriesProperty = ResolveProperty(
         DatabaseType,
-        "SelectableCategories",
-        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+        SelectableCategoriesPropertyCandidates);
 
-    private static readonly PropertyInfo InstanceProperty = UnbeatableModEntry.ResolveProperty(
+    private static readonly PropertyInfo InstanceProperty = ResolveProperty(
         DatabaseType,
-        "Instance",
-        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+        InstancePropertyCandidates);
 
     private static bool _boundLogged;
 
@@ -89,6 +95,13 @@ public static class ForceLoadCustomSongsPatch
             _boundLogged = true;
             UnbeatableModEntry.Log.Msg(
                 $"ForceLoadCustomSongsPatch bound (game={SafeGetGameVersion()}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+
+            if (CustomCategoryField == null || SelectableCategoriesProperty == null || InstanceProperty == null ||
+                !string.Equals(LoadCustomSongsField.Name, LoadCustomSongsFieldCandidates[0], StringComparison.Ordinal))
+            {
+                UnbeatableModEntry.Log.Warning(
+                    "ForceLoadCustomSongsPatch bound with fallback/missing optional members; check ArcadeSongDatabase signature after a game update.");
+            }
         }
 
         return true;
@@ -148,14 +161,23 @@ public static class ForceLoadCustomSongsPatch
     {
         if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
         {
-            // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
-            var categories = (IList)Activator.CreateInstance(existing.GetType());
-            foreach (var category in existing)
-                categories.Add(category);
-            categories.Add(customCategory);
-            SelectableCategoriesProperty.SetValue(instance, categories);
+            try
+            {
+                // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
+                var categories = (IList)Activator.CreateInstance(existing.GetType());
+                foreach (var category in existing)
+                    categories.Add(category);
+                categories.Add(customCategory);
+                SelectableCategoriesProperty.SetValue(instance, categories);
+                return;
+            }
+            catch (Exception ex)
+            {
+                UnbeatableModEntry.Log?.Warning($"Failed to clone SelectableCategories list ({ex.Message}); trying in-place add.");
+            }
         }
-        else if (!existing.IsReadOnly && !existing.IsFixedSize)
+
+        if (!existing.IsReadOnly && !existing.IsFixedSize)
         {
             existing.Add(customCategory);
         }
@@ -232,6 +254,17 @@ public static class ForceLoadCustomSongsPatch
         {
             var field = UnbeatableModEntry.ResolveField(type, name, flags);
             if (field != null) return field;
+        }
+        return null;
+    }
+
+    private static PropertyInfo ResolveProperty(Type type, BindingFlags flags, string[] candidates)
+    {
+        if (type == null) return null;
+        foreach (var name in candidates)
+        {
+            var prop = UnbeatableModEntry.ResolveProperty(type, name, flags);
+            if (prop != null) return prop;
         }
         return null;
     }

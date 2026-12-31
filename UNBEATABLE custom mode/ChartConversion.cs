@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using BmsToUnbeatable;
 
@@ -36,6 +35,8 @@ public static class ChartConversion
         TimeSpan.FromMilliseconds(250));
 
     private static readonly char[] PathSeparators = { '/', '\\' };
+    private static readonly StringComparison PathComparison =
+        Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     // Cached because Path.GetInvalidFileNameChars() allocates a fresh array copy on every call.
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
@@ -85,12 +86,7 @@ public static class ChartConversion
         // macOS leaves an AppleDouble twin ("._easy.bms", "._music.ogg") next to every file it copies to a USB
         // drive or network share. It has the real extension and sorts first, so it used to win over the real file.
         if (IsMacAppleDouble(path)) return false;
-        for (int i = 0; i < extensions.Length; i++)
-        {
-            if (path.EndsWith(extensions[i], StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
+        return FindExtensionIndex(path, extensions) >= 0;
     }
 
     private static bool IsMacAppleDouble(string path)
@@ -99,15 +95,21 @@ public static class ChartConversion
         return path.Length - start >= 2 && path[start] == '.' && path[start + 1] == '_';
     }
 
-    private static int GetAudioExtensionRank(string path)
+    private static int FindExtensionIndex(string path, string[] extensions)
     {
-        if (string.IsNullOrEmpty(path)) return AudioExtensions.Length;
-        for (int i = 0; i < AudioExtensions.Length; i++)
+        if (string.IsNullOrEmpty(path)) return -1;
+        for (int i = 0; i < extensions.Length; i++)
         {
-            if (path.EndsWith(AudioExtensions[i], StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith(extensions[i], StringComparison.OrdinalIgnoreCase))
                 return i;
         }
-        return AudioExtensions.Length;
+        return -1;
+    }
+
+    private static int GetAudioExtensionRank(string path)
+    {
+        int idx = FindExtensionIndex(path, AudioExtensions);
+        return idx >= 0 ? idx : AudioExtensions.Length;
     }
 
     /// <summary>
@@ -176,27 +178,16 @@ public static class ChartConversion
 
         string stem = Path.GetFileNameWithoutExtension(bmsPath);
 
-        var matches = DifficultyWordRegex.Matches(stem);
-        if (matches.Count > 0)
-        {
-            string matched = matches[matches.Count - 1].Value;
-            return NormalizeDifficultyName(matched);
-        }
+        Match lastMatch = null;
+        for (Match match = DifficultyWordRegex.Match(stem); match.Success; match = match.NextMatch())
+            lastMatch = match;
+        if (lastMatch != null)
+            return NormalizeDifficultyName(lastMatch.Value);
 
-        int digitStart = stem.Length;
-        // ASCII only: char.IsDigit also accepts full-width/other Unicode digits that int.TryParse
-        // then rejects, which turned "hwa\uFF14.bms" into a misleading "no trailing number" warning.
-        while (digitStart > 0 && stem[digitStart - 1] >= '0' && stem[digitStart - 1] <= '9')
-        {
-            digitStart--;
-        }
-
-        if (digitStart < stem.Length && int.TryParse(stem.Substring(digitStart), NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))
+        if (TryParseTrailingDifficultyIndex(stem, out int index))
         {
             if (index >= 1 && index <= SelectableDifficulties.Length)
-            {
                 return SelectableDifficulties[index - 1];
-            }
 
             string bmsName = Path.GetFileName(bmsPath);
             logWarning?.Invoke($"'{songName}': '{bmsName}' ends in {index}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
@@ -205,6 +196,23 @@ public static class ChartConversion
 
         logWarning?.Invoke($"'{songName}': '{Path.GetFileName(bmsPath)}' has no difficulty name and no trailing difficulty number - defaulting to {FallbackDifficulty}. Rename it like 'hwa4.bms' (4 = Hard) or 'song Hard.bms' to choose.");
         return FallbackDifficulty;
+    }
+
+    private static bool TryParseTrailingDifficultyIndex(string stem, out int index)
+    {
+        int digitStart = stem.Length;
+        // ASCII only: char.IsDigit also accepts full-width/other Unicode digits that int.TryParse
+        // then rejects, which turned "hwa\uFF14.bms" into a misleading "no trailing number" warning.
+        while (digitStart > 0 && stem[digitStart - 1] >= '0' && stem[digitStart - 1] <= '9')
+        {
+            digitStart--;
+        }
+
+        if (digitStart < stem.Length)
+            return int.TryParse(stem.Substring(digitStart), NumberStyles.Integer, CultureInfo.InvariantCulture, out index);
+
+        index = 0;
+        return false;
     }
 
     public static bool TryNormalizeDifficulty(string token, out string normalized)
@@ -515,6 +523,7 @@ public static class ChartConversion
         if (string.IsNullOrWhiteSpace(stageFile)) return null;
 
         string trimmed = stageFile.Trim().Trim('"', '\'').Trim();
+        if (IsMacAppleDouble(trimmed)) return null;
         if (!trimmed.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return null;
         if (!IsValidSongFolderName(trimmed)) return null;
         return trimmed;
@@ -529,12 +538,17 @@ public static class ChartConversion
     {
         if (string.IsNullOrWhiteSpace(songDir) || stageCoverFileNames == null) return null;
 
+        string dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
 
             string candidate = Path.Combine(songDir, fileName);
+            string candidateFull = Path.GetFullPath(candidate);
+            if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
             if (File.Exists(candidate)) return candidate;
         }
 
@@ -594,7 +608,7 @@ public static class ChartConversion
     /// </summary>
     public static bool CopyIfChanged(string src, string dest)
     {
-        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), PathComparison))
             return false;
 
         var srcInfo = new FileInfo(src);
@@ -621,15 +635,7 @@ public static class ChartConversion
         }
         catch
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            UnbeatableExporter.TryDeleteTempFile(tmpPath);
             throw;
         }
 
