@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.11] - 2026-12-31
+
+### Changed
+- **리팩토링 및 중복 제거 (1~3회차):**
+  - `BmsParser.cs`(`ParseBpmDirective`), `HwaSongLoader.cs`(`CollectSortedBmsFiles`), `BmsToUnbeatable/Program.cs`(`TryResolveOutputRoot`·`RunConversion`), `Patches.cs`(`LogBindingSummary`)의 긴 메서드를 분리했습니다.
+  - `BmsParser.IsAsciiAlphanumeric`에서 `IsAsciiDigit`을, `BmsChart.IsEmptyToken`에서 `IsAllZeros`를, `ChartConversion.cs`에서 `LogOutOfRangeTime` 공통 경고 헬퍼를 재사용했습니다.
+- **성능·할당 최적화 (6회차):**
+  - `BmsTiming.CollectEvents`에서 이벤트가 2개 이상일 때만 정렬하도록 변경하고, `HwaCache.IsManagedBaseFileName`에서 `Path.GetExtension` 문자열 할당 없이 `EndsWith`로 직접 비교했습니다(AppleDouble `._music.ogg` 정리 보존).
+
+### Fixed
+- **정리 경로·업데이트 내성·파일 I/O 경계 보강 (4~5, 7회차):**
+  - `HwaCache.DeleteOwnedFiles`에 `Directory.Exists(outDir)` 가드를, `UnbeatableExporter.TryDeleteTempFile`의 `File.Exists`를 `try` 블록 안으로 이동했습니다.
+  - `Main.cs`/`Patches.cs`: `IsWritableBoolField`에 `requireStatic` 계약을 추가해 `UnlockAll`(static)과 `_loadCustomSongs`(instance) 오바인딩을 방지하고, `ResolveField`/`ResolveProperty`의 빈 이름·`ArgumentNullException` 방어를 추가했습니다.
+  - `BmsParser.ReadAllBytesShared`에 2GB 초과(`stream.Length > int.MaxValue`) 가드를, `UnbeatableExporter.GetFolderName`에 null/빈 문자열 안전 반환을, `HwaCache.Load`/`TryParseEntry`에 null 줄 방어를 추가했습니다.
+
+### Tests
+- `UNBEATABLE.Tests`: `GetFolderName` null/빈 문자열/끝 구분자, `DeleteOwnedFiles` 미존재 폴더·AppleDouble 오디오 정리, `BmsParser.ReadAllBytesShared` 빈 파일·공유 잠금 읽기, `BmsTiming` 단일 이벤트/빈 토큰, `BmsChart.IsEmptyToken` 테스트 5건 추가(총 188개 통과).
+
 ## [0.5.10] - 2026-12-31
 
 ### Changed

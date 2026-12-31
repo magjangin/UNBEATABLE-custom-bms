@@ -185,7 +185,9 @@ public static class UnbeatableExporter
     }
 
     internal static string GetFolderName(string path) =>
-        Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string.IsNullOrEmpty(path)
+            ? string.Empty
+            : Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
     internal static void ClearReadOnly(string path)
     {
@@ -197,9 +199,10 @@ public static class UnbeatableExporter
 
     internal static void TryDeleteTempFile(string tmpPath)
     {
-        if (string.IsNullOrWhiteSpace(tmpPath) || !File.Exists(tmpPath)) return;
+        if (string.IsNullOrWhiteSpace(tmpPath)) return;
         try
         {
+            if (!File.Exists(tmpPath)) return;
             ClearReadOnly(tmpPath);
             File.Delete(tmpPath);
         }

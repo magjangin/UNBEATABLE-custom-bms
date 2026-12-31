@@ -164,17 +164,9 @@ public static class HwaSongLoader
 
         string[] songFiles = Directory.GetFiles(songDir);
 
-        var bmsPaths = new List<string>();
-        for (int i = 0; i < songFiles.Length; i++)
-        {
-            if (ChartConversion.IsBmsFile(songFiles[i]))
-                bmsPaths.Add(songFiles[i]);
-        }
+        var bmsPaths = CollectSortedBmsFiles(songFiles);
         if (bmsPaths.Count == 0)
-        {
             return;
-        }
-        bmsPaths.Sort(StringComparer.OrdinalIgnoreCase);
 
         string audioPath = ChartConversion.SelectAudioFile(songFiles);
         if (audioPath == null)
@@ -209,6 +201,19 @@ public static class HwaSongLoader
         }
 
         SyncSongOutputs(songDir, outDir, songName, audioPath, audioFileName, existingOutFiles, charts, logger);
+    }
+
+    private static List<string> CollectSortedBmsFiles(string[] songFiles)
+    {
+        var bmsPaths = new List<string>();
+        for (int i = 0; i < songFiles.Length; i++)
+        {
+            if (ChartConversion.IsBmsFile(songFiles[i]))
+                bmsPaths.Add(songFiles[i]);
+        }
+        if (bmsPaths.Count > 1)
+            bmsPaths.Sort(StringComparer.OrdinalIgnoreCase);
+        return bmsPaths;
     }
 
     private static void SyncSongOutputs(

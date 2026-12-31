@@ -1968,4 +1968,66 @@ public sealed class BmsConversionTests : IDisposable
         Assert.Single(orphans);
         Assert.Equal(orphan + Path.AltDirectorySeparatorChar, orphans[0]);
     }
+
+    [Fact]
+    public void GetFolderName_HandlesNullEmptyAndTrailingSeparators()
+    {
+        Assert.Equal(string.Empty, UnbeatableExporter.GetFolderName(null));
+        Assert.Equal(string.Empty, UnbeatableExporter.GetFolderName(string.Empty));
+        Assert.Equal("SongA", UnbeatableExporter.GetFolderName(Path.Combine(_tempDir, "SongA") + Path.DirectorySeparatorChar));
+        Assert.Equal("SongB", UnbeatableExporter.GetFolderName(Path.Combine(_tempDir, "SongB") + Path.AltDirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void DeleteOwnedFiles_MissingDirectoryReturnsFalse_AndRemovesAppleDoubleAudio()
+    {
+        Assert.False(HwaCacheStore.DeleteOwnedFiles(Path.Combine(_tempDir, "does-not-exist")));
+
+        string orphanDir = Path.Combine(_tempDir, "AppleDoubleOrphan");
+        Directory.CreateDirectory(orphanDir);
+        File.WriteAllText(Path.Combine(orphanDir, "._music.ogg"), "appledouble");
+        File.WriteAllText(Path.Combine(orphanDir, "Hard.txt"), "chart");
+        HwaCacheStore.Save(orphanDir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" }
+        });
+
+        Assert.True(HwaCacheStore.DeleteOwnedFiles(orphanDir));
+        Assert.False(Directory.Exists(orphanDir));
+    }
+
+    [Fact]
+    public void BmsParser_ReadAllBytesShared_ReadsEmptyAndLockedFiles()
+    {
+        string emptyPath = Path.Combine(_tempDir, "empty.bms");
+        File.WriteAllBytes(emptyPath, Array.Empty<byte>());
+        Assert.Empty(BmsParser.ReadAllBytesShared(emptyPath));
+
+        string lockedPath = Path.Combine(_tempDir, "locked.bms");
+        byte[] expected = System.Text.Encoding.UTF8.GetBytes("#BPM 140\n");
+        File.WriteAllBytes(lockedPath, expected);
+        using (var fs = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            Assert.Equal(expected, BmsParser.ReadAllBytesShared(lockedPath));
+        }
+    }
+
+    [Fact]
+    public void BmsTiming_SingleEventAndEmptyTokens_ComputesExpectedMeasureTime()
+    {
+        var chart = BmsParser.ParseContent("#BPM 120\n#00003:0000\n#00103:F0\n");
+        var timing = new BmsTiming(chart);
+        Assert.Equal(2000.0, timing.GetTime(1, 0.0), 3);
+        Assert.Equal(3000.0, timing.GetTime(2, 0.0), 3); // measure 1 runs at 0xF0 = 240 BPM (1000ms)
+    }
+
+    [Fact]
+    public void BmsChart_IsEmptyToken_HandlesNullEmptyZerosAndValues()
+    {
+        Assert.True(BmsChart.IsEmptyToken(null));
+        Assert.True(BmsChart.IsEmptyToken(string.Empty));
+        Assert.True(BmsChart.IsEmptyToken("00"));
+        Assert.True(BmsChart.IsEmptyToken("0000"));
+        Assert.False(BmsChart.IsEmptyToken("01"));
+    }
 }

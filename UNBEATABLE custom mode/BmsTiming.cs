@@ -81,13 +81,16 @@ public sealed class BmsTiming
             static (c, token) => c.StopDefs.TryGetValue(token, out var stopUnits) ? stopUnits : 0.0);
 
         // Stable sort: at identical Frac, BPM changes precede STOPs so STOP duration uses the new BPM.
-        events.Sort(static (a, b) =>
+        if (events.Count > 1)
         {
-            int cmp = a.Frac.CompareTo(b.Frac);
-            if (cmp != 0) return cmp;
-            cmp = a.Kind.CompareTo(b.Kind);
-            return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
-        });
+            events.Sort(static (a, b) =>
+            {
+                int cmp = a.Frac.CompareTo(b.Frac);
+                if (cmp != 0) return cmp;
+                cmp = a.Kind.CompareTo(b.Kind);
+                return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+            });
+        }
     }
 
     /// <summary>Tokens whose value is missing, zero, negative or not finite are ignored.</summary>

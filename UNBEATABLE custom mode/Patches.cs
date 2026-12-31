@@ -90,21 +90,25 @@ public static class ForceLoadCustomSongsPatch
             return false;
         }
 
-        if (!_boundLogged && UnbeatableModEntry.Log != null)
-        {
-            _boundLogged = true;
-            UnbeatableModEntry.Log.Msg(
-                $"ForceLoadCustomSongsPatch bound (game={SafeGetGameVersion()}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
-
-            if (CustomCategoryField == null || SelectableCategoriesProperty == null || InstanceProperty == null ||
-                !string.Equals(LoadCustomSongsField.Name, LoadCustomSongsFieldCandidates[0], StringComparison.Ordinal))
-            {
-                UnbeatableModEntry.Log.Warning(
-                    "ForceLoadCustomSongsPatch bound with fallback/missing optional members; check ArcadeSongDatabase signature after a game update.");
-            }
-        }
-
+        LogBindingSummary();
         return true;
+    }
+
+    private static void LogBindingSummary()
+    {
+        if (_boundLogged || UnbeatableModEntry.Log == null)
+            return;
+
+        _boundLogged = true;
+        UnbeatableModEntry.Log.Msg(
+            $"ForceLoadCustomSongsPatch bound (game={SafeGetGameVersion()}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+
+        if (CustomCategoryField == null || SelectableCategoriesProperty == null || InstanceProperty == null ||
+            !string.Equals(LoadCustomSongsField.Name, LoadCustomSongsFieldCandidates[0], StringComparison.Ordinal))
+        {
+            UnbeatableModEntry.Log.Warning(
+                "ForceLoadCustomSongsPatch bound with fallback/missing optional members; check ArcadeSongDatabase signature after a game update.");
+        }
     }
 
     [HarmonyTargetMethod]
@@ -241,7 +245,7 @@ public static class ForceLoadCustomSongsPatch
         foreach (var name in candidates)
         {
             var field = UnbeatableModEntry.ResolveField(type, name, flags);
-            if (UnbeatableModEntry.IsWritableBoolField(field))
+            if (UnbeatableModEntry.IsWritableBoolField(field, requireStatic: false))
                 return field;
         }
         return null;
