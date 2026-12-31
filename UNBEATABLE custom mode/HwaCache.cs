@@ -180,7 +180,7 @@ public static class HwaCacheStore
 
         try
         {
-            if (Directory.GetFileSystemEntries(outDir).Length == 0)
+            if (Directory.Exists(outDir) && Directory.GetFileSystemEntries(outDir).Length == 0)
                 Directory.Delete(outDir);
         }
         catch (Exception ex)

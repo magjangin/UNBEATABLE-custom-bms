@@ -197,9 +197,10 @@ public static class UnbeatableExporter
 
     internal static void TryDeleteTempFile(string tmpPath)
     {
-        if (string.IsNullOrWhiteSpace(tmpPath) || !File.Exists(tmpPath)) return;
+        if (string.IsNullOrWhiteSpace(tmpPath)) return;
         try
         {
+            if (!File.Exists(tmpPath)) return;
             ClearReadOnly(tmpPath);
             File.Delete(tmpPath);
         }
