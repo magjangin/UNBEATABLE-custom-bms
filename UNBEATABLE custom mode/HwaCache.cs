@@ -230,10 +230,11 @@ public static class HwaCacheStore
                 return true;
         }
 
-        string ext = Path.GetExtension(name);
+        // Do not delegate to ChartConversion.IsAudioFile because it skips macOS AppleDouble ("._*")
+        // files, while orphan cleanup should still remove any leftover "._music.ogg" copy.
         foreach (var audioExt in ChartConversion.AudioExtensions)
         {
-            if (string.Equals(ext, audioExt, StringComparison.OrdinalIgnoreCase))
+            if (name.EndsWith(audioExt, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
