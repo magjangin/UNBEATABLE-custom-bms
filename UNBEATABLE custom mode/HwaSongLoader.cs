@@ -41,26 +41,8 @@ public static class HwaSongLoader
         }
 
         var sw = Stopwatch.StartNew();
-        string hwaRoot = Path.Combine(gameRoot, "hwa");
-        string customSongsRoot = Path.Combine(persistentData, "CustomSongs");
-        string[] songDirs;
-        bool hwaRootExisted;
-        try
-        {
-            // A missing hwa/ means a fresh or different install sharing the same persistentDataPath
-            // (e.g. a second, downgraded copy of the game): none of the converted songs came from it.
-            hwaRootExisted = Directory.Exists(hwaRoot);
-            Directory.CreateDirectory(hwaRoot);
-            Directory.CreateDirectory(customSongsRoot);
-            songDirs = Directory.GetDirectories(hwaRoot);
-        }
-        catch (Exception ex)
-        {
-            // Runs inside OnInitializeMelon: an unwritable or missing folder must surface as one clear log
-            // line instead of an unhandled exception out of the mod's initializer.
-            logger.Error($"HwaSongLoader: cannot prepare '{hwaRoot}' or '{customSongsRoot}' ({ex.Message}) - skipping conversion.");
+        if (!TryPrepareDirectories(gameRoot, persistentData, logger, out string hwaRoot, out string customSongsRoot, out bool hwaRootExisted, out string[] songDirs))
             return;
-        }
 
         var stats = new ConversionStats { SongFolders = songDirs.Length };
 
@@ -93,6 +75,38 @@ public static class HwaSongLoader
 
         sw.Stop();
         logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed, {stats.FailedSongs} folder(s) failed, {stats.RemovedSongs} orphaned song(s) removed) in {sw.ElapsedMilliseconds}ms.");
+    }
+
+    private static bool TryPrepareDirectories(
+        string gameRoot,
+        string persistentData,
+        MelonLogger.Instance logger,
+        out string hwaRoot,
+        out string customSongsRoot,
+        out bool hwaRootExisted,
+        out string[] songDirs)
+    {
+        hwaRoot = Path.Combine(gameRoot, "hwa");
+        customSongsRoot = Path.Combine(persistentData, "CustomSongs");
+        hwaRootExisted = false;
+        songDirs = Array.Empty<string>();
+        try
+        {
+            // A missing hwa/ means a fresh or different install sharing the same persistentDataPath
+            // (e.g. a second, downgraded copy of the game): none of the converted songs came from it.
+            hwaRootExisted = Directory.Exists(hwaRoot);
+            Directory.CreateDirectory(hwaRoot);
+            Directory.CreateDirectory(customSongsRoot);
+            songDirs = Directory.GetDirectories(hwaRoot);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Runs inside OnInitializeMelon: an unwritable or missing folder must surface as one clear log
+            // line instead of an unhandled exception out of the mod's initializer.
+            logger.Error($"HwaSongLoader: cannot prepare '{hwaRoot}' or '{customSongsRoot}' ({ex.Message}) - skipping conversion.");
+            return false;
+        }
     }
 
     /// <summary>
@@ -175,6 +189,19 @@ public static class HwaSongLoader
             HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, charts.NextCache.Values);
         }
 
+        SyncSongOutputs(songDir, outDir, songName, audioPath, audioFileName, existingOutFiles, charts, logger);
+    }
+
+    private static void SyncSongOutputs(
+        string songDir,
+        string outDir,
+        string songName,
+        string audioPath,
+        string audioFileName,
+        string[] existingOutFiles,
+        SongCharts charts,
+        MelonLogger.Instance logger)
+    {
         ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
 
         // A chart kept from an earlier run (preserved) still names the audio it was exported with, and the
@@ -232,12 +259,7 @@ public static class HwaSongLoader
             }
 
             var bmsInfo = new FileInfo(bmsPath);
-            if (cache.TryGetValue(difficulty, out var cached) &&
-                string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
-                cached.BmsLength == bmsInfo.Length &&
-                cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
-                string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(Path.Combine(outDir, difficulty + ".txt")))
+            if (IsCacheHit(cache, difficulty, bmsName, bmsInfo, audioFileName, outDir, out var cached))
             {
                 charts.Claim(cached);
                 stats.CachedCharts++;
@@ -270,6 +292,23 @@ public static class HwaSongLoader
                 charts.Preserved.Add(difficulty);
             logger.Error($"'{songName}': failed to convert '{bmsName}': {ex}");
         }
+    }
+
+    private static bool IsCacheHit(
+        Dictionary<string, HwaCacheEntry> cache,
+        string difficulty,
+        string bmsName,
+        FileInfo bmsInfo,
+        string audioFileName,
+        string outDir,
+        out HwaCacheEntry cached)
+    {
+        return cache.TryGetValue(difficulty, out cached) &&
+            string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
+            cached.BmsLength == bmsInfo.Length &&
+            cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
+            string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(outDir, difficulty + ".txt"));
     }
 
     /// <summary>Writes one BMS as "&lt;difficulty&gt;.txt". Returns null (nothing written) when it has no playable notes.</summary>

@@ -138,23 +138,28 @@ public static class ForceLoadCustomSongsPatch
             if (SelectableCategoriesProperty.GetValue(__instance) is not IList existing || existing.Contains(customCategory))
                 return;
 
-            if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
-            {
-                // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
-                var categories = (IList)Activator.CreateInstance(existing.GetType());
-                foreach (var category in existing)
-                    categories.Add(category);
-                categories.Add(customCategory);
-                SelectableCategoriesProperty.SetValue(__instance, categories);
-            }
-            else if (!existing.IsReadOnly && !existing.IsFixedSize)
-            {
-                existing.Add(customCategory);
-            }
+            AppendCustomCategory(__instance, existing, customCategory);
         }
         catch (Exception ex)
         {
             UnbeatableModEntry.Log?.Warning($"Failed to verify customCategory in SelectableCategories: {ex.Message}");
+        }
+    }
+
+    private static void AppendCustomCategory(object instance, IList existing, object customCategory)
+    {
+        if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
+        {
+            // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
+            var categories = (IList)Activator.CreateInstance(existing.GetType());
+            foreach (var category in existing)
+                categories.Add(category);
+            categories.Add(customCategory);
+            SelectableCategoriesProperty.SetValue(instance, categories);
+        }
+        else if (!existing.IsReadOnly && !existing.IsFixedSize)
+        {
+            existing.Add(customCategory);
         }
     }
 

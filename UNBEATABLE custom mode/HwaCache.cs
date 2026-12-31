@@ -40,25 +40,8 @@ public static class HwaCacheStore
 
             for (int i = 1; i < lines.Length; i++)
             {
-                string line = lines[i].Trim();
-                if (line.Length == 0) continue;
-
-                string[] parts = line.Split('|');
-                if (parts.Length < 5 || parts.Length > 6) continue;
-                if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
-
-                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) continue;
-                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) || ticks < 0) continue;
-
-                entries[parts[0]] = new HwaCacheEntry
-                {
-                    Difficulty = parts[0],
-                    BmsName = parts[1],
-                    BmsLength = len,
-                    BmsLastWriteUtcTicks = ticks,
-                    AudioFileName = parts[4],
-                    StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
-                };
+                if (TryParseEntry(lines[i], out var entry))
+                    entries[entry.Difficulty] = entry;
             }
         }
         catch (Exception ex)
@@ -68,6 +51,31 @@ public static class HwaCacheStore
         }
 
         return entries;
+    }
+
+    private static bool TryParseEntry(string rawLine, out HwaCacheEntry entry)
+    {
+        entry = null;
+        string line = rawLine.Trim();
+        if (line.Length == 0) return false;
+
+        string[] parts = line.Split('|');
+        if (parts.Length < 5 || parts.Length > 6) return false;
+        if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) return false;
+
+        if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) return false;
+        if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) || ticks < 0) return false;
+
+        entry = new HwaCacheEntry
+        {
+            Difficulty = parts[0],
+            BmsName = parts[1],
+            BmsLength = len,
+            BmsLastWriteUtcTicks = ticks,
+            AudioFileName = parts[4],
+            StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
+        };
+        return true;
     }
 
     /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
