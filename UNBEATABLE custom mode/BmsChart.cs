@@ -185,13 +185,8 @@ public sealed class BmsChart
         return result;
     }
 
-    public static bool IsEmptyToken(string token)
-    {
-        if (string.IsNullOrEmpty(token)) return true;
-        foreach (char c in token)
-            if (c != '0') return false;
-        return true;
-    }
+    public static bool IsEmptyToken(string token) =>
+        string.IsNullOrEmpty(token) || IsAllZeros(token, 0, token.Length);
 
     private static bool IsAllZeros(string s, int offset, int length)
     {

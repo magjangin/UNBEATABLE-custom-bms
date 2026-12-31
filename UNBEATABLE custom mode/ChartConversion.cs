@@ -285,7 +285,7 @@ public static class ChartConversion
                 double t = timing.GetTime(measure, (double)i / tokens.Count);
                 if (!BmsTiming.IsExportableTime(t))
                 {
-                    logWarning?.Invoke($"'{songName}': measure {measure} channel 18 hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
+                    LogOutOfRangeTime(logWarning, songName, measure, "18");
                     continue;
                 }
                 events.Add((t, isRealTurn.Value));
@@ -293,6 +293,9 @@ public static class ChartConversion
         }
         return events;
     }
+
+    private static void LogOutOfRangeTime(Action<string> logWarning, string songName, int measure, string channel) =>
+        logWarning?.Invoke($"'{songName}': measure {measure} channel {channel} hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
 
     private readonly record struct RawHit(double TimeMs, int Seq, int Height, int Side, string BaseType);
 
@@ -366,7 +369,7 @@ public static class ChartConversion
                     double t = timing.GetTime(measure, (double)i / tokens.Count);
                     if (!BmsTiming.IsExportableTime(t))
                     {
-                        logWarning?.Invoke($"'{songName}': measure {measure} channel {channel} hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
+                        LogOutOfRangeTime(logWarning, songName, measure, channel);
                         continue;
                     }
                     raw.Add(new RawHit(t, seq++, height, side, name));

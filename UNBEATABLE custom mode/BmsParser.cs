@@ -364,7 +364,7 @@ public static class BmsParser
     private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
 
     private static bool IsAsciiAlphanumeric(char c) =>
-        (c >= '0' && c <= '9') ||
+        IsAsciiDigit(c) ||
         (c >= 'A' && c <= 'Z') ||
         (c >= 'a' && c <= 'z');
 
