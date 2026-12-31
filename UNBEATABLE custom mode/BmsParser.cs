@@ -33,10 +33,14 @@ public static class BmsParser
     internal static byte[] ReadAllBytesShared(string path)
     {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var buffer = new MemoryStream((int)Math.Min(Math.Max(0L, stream.Length), MaxInitialReadBufferBytes)))
         {
-            stream.CopyTo(buffer);
-            return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+            if (stream.Length > int.MaxValue)
+                throw new IOException($"File is too large ({stream.Length} bytes): {path}");
+            using (var buffer = new MemoryStream((int)Math.Min(Math.Max(0L, stream.Length), MaxInitialReadBufferBytes)))
+            {
+                stream.CopyTo(buffer);
+                return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+            }
         }
     }
 

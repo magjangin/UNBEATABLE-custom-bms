@@ -35,7 +35,7 @@ public static class HwaCacheStore
         try
         {
             string[] lines = BmsParser.ReadAllLinesShared(cachePath);
-            if (lines.Length == 0 || !string.Equals(lines[0].Trim(), "#version=" + expectedVersion, StringComparison.Ordinal))
+            if (lines.Length == 0 || lines[0] == null || !string.Equals(lines[0].Trim(), "#version=" + expectedVersion, StringComparison.Ordinal))
                 return entries;
 
             for (int i = 1; i < lines.Length; i++)
@@ -56,6 +56,7 @@ public static class HwaCacheStore
     private static bool TryParseEntry(string rawLine, out HwaCacheEntry entry)
     {
         entry = null;
+        if (string.IsNullOrEmpty(rawLine)) return false;
         string line = rawLine.Trim();
         if (line.Length == 0) return false;
 

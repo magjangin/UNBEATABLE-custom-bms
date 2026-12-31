@@ -185,7 +185,9 @@ public static class UnbeatableExporter
     }
 
     internal static string GetFolderName(string path) =>
-        Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string.IsNullOrEmpty(path)
+            ? string.Empty
+            : Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
     internal static void ClearReadOnly(string path)
     {
