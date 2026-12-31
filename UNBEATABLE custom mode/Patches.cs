@@ -245,7 +245,7 @@ public static class ForceLoadCustomSongsPatch
         foreach (var name in candidates)
         {
             var field = UnbeatableModEntry.ResolveField(type, name, flags);
-            if (UnbeatableModEntry.IsWritableBoolField(field))
+            if (UnbeatableModEntry.IsWritableBoolField(field, requireStatic: false))
                 return field;
         }
         return null;

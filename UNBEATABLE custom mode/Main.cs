@@ -72,7 +72,7 @@ public class UnbeatableModEntry : MelonMod
             foreach (string name in UnlockAllMemberCandidates)
             {
                 FieldInfo field = ResolveField(progressionType, name, flags);
-                if (IsWritableBoolField(field))
+                if (IsWritableBoolField(field, requireStatic: true))
                 {
                     field.SetValue(null, true);
                     return;
@@ -163,8 +163,12 @@ public class UnbeatableModEntry : MelonMod
         return null;
     }
 
-    internal static bool IsWritableBoolField(FieldInfo field) =>
-        field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral;
+    internal static bool IsWritableBoolField(FieldInfo field, bool? requireStatic = null) =>
+        field != null &&
+        field.FieldType == typeof(bool) &&
+        !field.IsInitOnly &&
+        !field.IsLiteral &&
+        (!requireStatic.HasValue || field.IsStatic == requireStatic.Value);
 
     internal static bool IsWritableStaticBoolProperty(PropertyInfo prop) =>
         prop != null &&
@@ -175,12 +179,12 @@ public class UnbeatableModEntry : MelonMod
 
     internal static FieldInfo ResolveField(Type type, string name, BindingFlags flags)
     {
-        if (type == null) return null;
+        if (type == null || string.IsNullOrEmpty(name)) return null;
         try
         {
             return type.GetField(name, flags);
         }
-        catch (AmbiguousMatchException)
+        catch (Exception ex) when (ex is AmbiguousMatchException || ex is ArgumentNullException)
         {
             return null;
         }
@@ -188,12 +192,12 @@ public class UnbeatableModEntry : MelonMod
 
     internal static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
     {
-        if (type == null) return null;
+        if (type == null || string.IsNullOrEmpty(name)) return null;
         try
         {
             return type.GetProperty(name, flags);
         }
-        catch (AmbiguousMatchException)
+        catch (Exception ex) when (ex is AmbiguousMatchException || ex is ArgumentNullException)
         {
             return null;
         }
