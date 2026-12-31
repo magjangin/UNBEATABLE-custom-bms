@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.9] - 2026-12-31
+
+### Changed
+- **리팩토링 및 중복 제거 (1~3회차):**
+  - `BmsParser.cs`, `ChartConversion.cs`, `BmsToUnbeatable/Program.cs`의 긴 메서드(`ParseContent`, `BuildNotes`, CLI 인자·난이도 처리)를 역할별 헬퍼로 분리했습니다.
+  - `HwaSongLoader.cs`, `HwaCache.cs`, `Patches.cs`의 긴 메서드(`ConvertAll`, `ConvertOne`, `ConvertChart` 캐시 판정, `Load` 라인 파싱, `Postfix` 카테고리 추가)를 분리했습니다.
+  - `IsFinite`/`IsFinitePositive`/`IsExportableTime`(`BmsTiming.cs`), `GetFolderName`/`ReplaceFileAtomically`/`ClearReadOnly`(`UnbeatableExporter.cs`), `TryDelete`(`HwaCache.cs`), `IsWritableBoolField`/`ResolveField`/`ResolveProperty`(`Main.cs`) 공통 헬퍼를 재사용하도록 중복을 제거했습니다.
+- **성능·할당·문화권 불변성 점검 (6회차):**
+  - `ChartConversion.cs`: `Path.GetInvalidFileNameChars()` 캐싱, `ChannelMap`의 `StringComparer.Ordinal` 명시, `SelectAudioFile` 단일 패스 무할당 스캔, `IsMacAppleDouble` 무할당 검사, `ResolveDifficulty` 경고 분기 내부로 파일명 추출 이동, 경고 메시지 `CultureInfo.InvariantCulture` 명시. (`DifficultyWordRegex`는 Mono 기동 비용 방지를 위해 의도적으로 `RegexOptions.Compiled` 미사용 유지, `IgnoreCase | CultureInvariant` + `250ms` 타임아웃 유지.)
+  - `BmsParser.cs`: `TrimSlice` 헬퍼로 `Substring(...).Trim()` 이중 할당 제거.
+  - `HwaSongLoader.cs`: `channel18Events.Count(...)` LINQ 호출을 단순 루프로 교체.
+  - `BmsToUnbeatable/Program.cs`: 콘솔 BPM 출력에 `CultureInfo.InvariantCulture` 적용.
+
+### Fixed
+- **예외 격리·업데이트 내성·null 가드 점검 (4~5회차):**
+  - `HwaSongLoader.cs`: `ConvertAll` null 로거 방어, 선택 미디어(`cover.png`/`video.mp4`/`video.webm`) 복사 실패를 경고로 격리해 오래된 차트 정리가 중단되지 않도록 수정.
+  - `BmsParser.cs`: `ReadAllBytesShared` 초기 `MemoryStream` 용량을 1MB로 상한해 비정상 대용량 파일 사전 과다 할당 방지.
+  - `UnbeatableExporter.cs` / `BmsTiming.cs` / `ChartConversion.cs`: `null`/공백 인자 방어 추가(`Export`, `BmsTiming`, `BuildNotes`, `CollectChannel18Events`, `ResolveDifficulty`).
+  - `BmsToUnbeatable/Program.cs`: `Path.Combine(outRoot, ...)`을 `try/catch` 내부로 이동해 잘못된 `--out` 경로에서 스택 트레이스 대신 오류 메시지를 출력하도록 수정.
+  - `Main.cs` / `Patches.cs`: `ResolveGameType`의 `Type.GetType`·`assembly.GetName()` 예외 격리, `m_unlockAll` 후보 추가, `AwakeMethod` 탐색(`ResolveParameterlessMethod`)·`GetField`(`AmbiguousMatchException`)·`Application.version` 조회 예외 격리.
+- **파일 I/O 공유 잠금·원자적 쓰기·크로스플랫폼 이름 방어 (7회차):**
+  - `BmsParser.cs` / `HwaCache.cs`: `ReadAllLinesShared` 도입으로 `.hwa-cache` 읽기 시 쓰기 공유 잠금을 허용하고, `HwaCacheStore.IsManagedFileName`이 모든 관리 대상 파일의 `.tmp` 잔여물도 정리하도록 확장.
+  - `UnbeatableExporter.cs` / `HwaCache.cs`: 원자적 교체 전 대상 및 `.tmp` 파일의 읽기 전용 속성을 해제해 교체 실패를 방지.
+  - `ChartConversion.cs`: `CopyIfChanged`를 공유 읽기 + `.tmp` 원자적 교체(수정 시각 보존) 방식으로 전환하고, `IsValidSongFolderName`에 `CLOCK$` 및 크로스플랫폼 금지 문자(`< > : " / \ | ? *`, ASCII 제어 문자 `< 0x20`) 거부 추가.
+
+### Tests
+- `UNBEATABLE.Tests`: 공유 잠금 캐시 읽기, 읽기 전용 `.hwa-cache`/`.txt`/`.tmp` 덮어쓰기, 공유 읽기 원자적 복사, 잔여 미디어 `.tmp` 정리, `CLOCK$`/제어문자/금지 문자 거부, 단일 패스 오디오 우선순위, `null`/공백 가드, `de-DE` 문화권 불변성, 혼합 경로 구분자 AppleDouble 무시, 1MB 초과 `ReadAllBytesShared` 등 테스트 27건 추가(총 168개 통과).
+
 ## [0.5.8] - 2026-12-30
 
 플레이 동작은 그대로이고, 코드 구조만 정리한 버전입니다.

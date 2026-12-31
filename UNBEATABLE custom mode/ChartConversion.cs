@@ -36,16 +36,20 @@ public static class ChartConversion
         TimeSpan.FromMilliseconds(250));
 
     private static readonly char[] PathSeparators = { '/', '\\' };
+    // Cached because Path.GetInvalidFileNameChars() allocates a fresh array copy on every call.
+    private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
+
+    private static readonly char[] CrossPlatformInvalidFileNameChars = { '<', '>', ':', '"', '/', '\\', '|', '?', '*' };
 
     private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
     // channel -> (Side: 0=Right, 1=Left; Height: 0=Top, 1=Low, 2=Mid)
-    private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new()
+    private static readonly Dictionary<string, (int Side, int Height)> ChannelMap = new(StringComparer.Ordinal)
     {
         { "16", (0, 0) }, // Right, Top
         { "11", (0, 2) }, // Right, Mid
@@ -80,13 +84,19 @@ public static class ChartConversion
         if (string.IsNullOrEmpty(path)) return false;
         // macOS leaves an AppleDouble twin ("._easy.bms", "._music.ogg") next to every file it copies to a USB
         // drive or network share. It has the real extension and sorts first, so it used to win over the real file.
-        if (Path.GetFileName(path).StartsWith("._", StringComparison.Ordinal)) return false;
+        if (IsMacAppleDouble(path)) return false;
         for (int i = 0; i < extensions.Length; i++)
         {
             if (path.EndsWith(extensions[i], StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
+    }
+
+    private static bool IsMacAppleDouble(string path)
+    {
+        int start = path.LastIndexOfAny(PathSeparators) + 1;
+        return path.Length - start >= 2 && path[start] == '.' && path[start + 1] == '_';
     }
 
     private static int GetAudioExtensionRank(string path)
@@ -109,32 +119,44 @@ public static class ChartConversion
     {
         if (songFiles == null) return null;
 
-        var audioFiles = songFiles
-            .Where(IsAudioFile)
-            .ToList();
+        string best = null;
+        int bestStemIndex = PreferredAudioStems.Length;
+        int bestExtRank = AudioExtensions.Length;
 
-        if (audioFiles.Count == 0) return null;
-
-        foreach (var preferredStem in PreferredAudioStems)
+        foreach (var file in songFiles)
         {
-            string match = null;
-            int bestRank = int.MaxValue;
-            foreach (var f in audioFiles)
-            {
-                if (!Path.GetFileNameWithoutExtension(f).Equals(preferredStem, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                int rank = GetAudioExtensionRank(f);
-                if (rank < bestRank)
-                {
-                    bestRank = rank;
-                    match = f;
-                }
-            }
+            if (!IsAudioFile(file)) continue;
 
-            if (match != null) return match;
+            int stemIndex = GetPreferredAudioStemIndex(file);
+            if (stemIndex < 0 || stemIndex > bestStemIndex) continue;
+
+            int extRank = GetAudioExtensionRank(file);
+            if (stemIndex < bestStemIndex || extRank < bestExtRank)
+            {
+                bestStemIndex = stemIndex;
+                bestExtRank = extRank;
+                best = file;
+                if (bestStemIndex == 0 && bestExtRank == 0)
+                    return best;
+            }
         }
 
-        return null;
+        return best;
+    }
+
+    private static int GetPreferredAudioStemIndex(string path)
+    {
+        int start = path.LastIndexOfAny(PathSeparators) + 1;
+        int dot = path.LastIndexOf('.');
+        int end = dot > start ? dot : path.Length;
+        int stemLen = end - start;
+        for (int i = 0; i < PreferredAudioStems.Length; i++)
+        {
+            string stem = PreferredAudioStems[i];
+            if (stemLen == stem.Length && string.Compare(path, start, stem, 0, stemLen, StringComparison.OrdinalIgnoreCase) == 0)
+                return i;
+        }
+        return -1;
     }
 
     /// <summary>
@@ -146,7 +168,12 @@ public static class ChartConversion
     /// </summary>
     public static string ResolveDifficulty(string bmsPath, string songName, Action<string> logWarning = null)
     {
-        string bmsName = Path.GetFileName(bmsPath);
+        if (string.IsNullOrWhiteSpace(bmsPath))
+        {
+            logWarning?.Invoke($"'{songName}': empty BMS path - defaulting to {FallbackDifficulty}.");
+            return FallbackDifficulty;
+        }
+
         string stem = Path.GetFileNameWithoutExtension(bmsPath);
 
         var matches = DifficultyWordRegex.Matches(stem);
@@ -171,11 +198,12 @@ public static class ChartConversion
                 return SelectableDifficulties[index - 1];
             }
 
+            string bmsName = Path.GetFileName(bmsPath);
             logWarning?.Invoke($"'{songName}': '{bmsName}' ends in {index}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
             return FallbackDifficulty;
         }
 
-        logWarning?.Invoke($"'{songName}': '{bmsName}' has no difficulty name and no trailing difficulty number - defaulting to {FallbackDifficulty}. Rename it like 'hwa4.bms' (4 = Hard) or 'song Hard.bms' to choose.");
+        logWarning?.Invoke($"'{songName}': '{Path.GetFileName(bmsPath)}' has no difficulty name and no trailing difficulty number - defaulting to {FallbackDifficulty}. Rename it like 'hwa4.bms' (4 = Hard) or 'song Hard.bms' to choose.");
         return FallbackDifficulty;
     }
 
@@ -216,6 +244,7 @@ public static class ChartConversion
         Action<string> logWarning = null)
     {
         var events = new List<(double TimeMs, bool IsRealTurn)>();
+        if (chart == null || timing == null) return events;
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
@@ -246,7 +275,7 @@ public static class ChartConversion
                 }
 
                 double t = timing.GetTime(measure, (double)i / tokens.Count);
-                if (!IsExportableTime(t))
+                if (!BmsTiming.IsExportableTime(t))
                 {
                     logWarning?.Invoke($"'{songName}': measure {measure} channel 18 hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
                     continue;
@@ -256,11 +285,6 @@ public static class ChartConversion
         }
         return events;
     }
-
-    // The [HitObjects] time column is written with "F0": Infinity/NaN would be emitted as text, and anything
-    // past int.MaxValue ms does not fit the integer column the game parses.
-    private static bool IsExportableTime(double timeMs) =>
-        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private readonly record struct RawHit(double TimeMs, int Seq, int Height, int Side, string BaseType);
 
@@ -289,6 +313,22 @@ public static class ChartConversion
         string songName,
         Action<string> logWarning = null)
     {
+        if (chart == null || timing == null) return new List<OutNote>();
+        var raw = CollectRawHits(chart, timing, songName, logWarning);
+        raw.Sort(static (a, b) =>
+        {
+            int cmp = a.TimeMs.CompareTo(b.TimeMs);
+            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
+        });
+        return PairAndResolveNotes(raw, songName, logWarning);
+    }
+
+    private static List<RawHit> CollectRawHits(
+        BmsChart chart,
+        BmsTiming timing,
+        string songName,
+        Action<string> logWarning)
+    {
         var raw = new List<RawHit>();
         int seq = 0;
         int lastMeasure = chart.MaxMeasure;
@@ -316,7 +356,7 @@ public static class ChartConversion
 
                     string name = StripHoldEndSuffix(SafeGetFileNameWithoutExtension(filename));
                     double t = timing.GetTime(measure, (double)i / tokens.Count);
-                    if (!IsExportableTime(t))
+                    if (!BmsTiming.IsExportableTime(t))
                     {
                         logWarning?.Invoke($"'{songName}': measure {measure} channel {channel} hit has an out-of-range time (check #BPM/#STOP/#xxx02 values) - skipped.");
                         continue;
@@ -325,13 +365,14 @@ public static class ChartConversion
                 }
             }
         }
+        return raw;
+    }
 
-        raw.Sort((a, b) =>
-        {
-            int cmp = a.TimeMs.CompareTo(b.TimeMs);
-            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
-        });
-
+    private static List<OutNote> PairAndResolveNotes(
+        List<RawHit> raw,
+        string songName,
+        Action<string> logWarning)
+    {
         var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
         var outNotes = new List<(OutNote Note, int Seq)>(raw.Count);
         int outSeq = 0;
@@ -347,31 +388,7 @@ public static class ChartConversion
 
             if (enc.IsHold)
             {
-                var key = (hit.Side, hit.Height, hit.BaseType);
-                if (pendingStart.TryGetValue(key, out var start))
-                {
-                    if (hit.TimeMs <= start.TimeMs)
-                    {
-                        logWarning?.Invoke($"'{songName}': ignoring '{hit.BaseType}' hit at {hit.TimeMs:F0}ms because it is not after pending start at {start.TimeMs:F0}ms (Side={hit.Side},Height={hit.Height}).");
-                        continue;
-                    }
-
-                    outNotes.Add((new OutNote
-                    {
-                        TimeMs = start.TimeMs,
-                        HeightIndex = start.Height,
-                        SideIndex = start.Side,
-                        IsHoldType = true,
-                        HitSound = enc.HitSound,
-                        IsBrawl = false,
-                        EndTimeMs = hit.TimeMs
-                    }, outSeq++));
-                    pendingStart.Remove(key);
-                }
-                else
-                {
-                    pendingStart[key] = hit;
-                }
+                TryPairHoldNote(hit, enc.HitSound, pendingStart, outNotes, ref outSeq, songName, logWarning);
                 continue;
             }
 
@@ -389,10 +406,13 @@ public static class ChartConversion
 
         foreach (var kvp in pendingStart)
         {
-            logWarning?.Invoke($"'{songName}': unmatched '{kvp.Key.BaseType}' start with no paired end at {kvp.Value.TimeMs:F0}ms (Side={kvp.Key.Side},Height={kvp.Key.Height}) - dropped.");
+            logWarning?.Invoke(string.Format(
+                CultureInfo.InvariantCulture,
+                "'{0}': unmatched '{1}' start with no paired end at {2:F0}ms (Side={3},Height={4}) - dropped.",
+                songName, kvp.Key.BaseType, kvp.Value.TimeMs, kvp.Key.Side, kvp.Key.Height));
         }
 
-        outNotes.Sort((a, b) =>
+        outNotes.Sort(static (a, b) =>
         {
             int cmp = a.Note.TimeMs.CompareTo(b.Note.TimeMs);
             return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
@@ -402,6 +422,44 @@ public static class ChartConversion
         for (int i = 0; i < outNotes.Count; i++)
             result.Add(outNotes[i].Note);
         return result;
+    }
+
+    private static void TryPairHoldNote(
+        RawHit hit,
+        int hitSound,
+        Dictionary<(int Side, int Height, string BaseType), RawHit> pendingStart,
+        List<(OutNote Note, int Seq)> outNotes,
+        ref int outSeq,
+        string songName,
+        Action<string> logWarning)
+    {
+        var key = (hit.Side, hit.Height, hit.BaseType);
+        if (!pendingStart.TryGetValue(key, out var start))
+        {
+            pendingStart[key] = hit;
+            return;
+        }
+
+        if (hit.TimeMs <= start.TimeMs)
+        {
+            logWarning?.Invoke(string.Format(
+                CultureInfo.InvariantCulture,
+                "'{0}': ignoring '{1}' hit at {2:F0}ms because it is not after pending start at {3:F0}ms (Side={4},Height={5}).",
+                songName, hit.BaseType, hit.TimeMs, start.TimeMs, hit.Side, hit.Height));
+            return;
+        }
+
+        outNotes.Add((new OutNote
+        {
+            TimeMs = start.TimeMs,
+            HeightIndex = start.Height,
+            SideIndex = start.Side,
+            IsHoldType = true,
+            HitSound = hitSound,
+            IsBrawl = false,
+            EndTimeMs = hit.TimeMs
+        }, outSeq++));
+        pendingStart.Remove(key);
     }
 
     /// <summary>
@@ -432,8 +490,12 @@ public static class ChartConversion
         // Windows strips trailing dots/spaces on directory and file creation, which causes cache/path mismatches.
         char last = name[name.Length - 1];
         if (last == '.' || char.IsWhiteSpace(last)) return false;
-        if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return false;
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        if (name.IndexOfAny(CrossPlatformInvalidFileNameChars) >= 0) return false;
+        if (name.IndexOfAny(InvalidFileNameChars) >= 0) return false;
+        for (int i = 0; i < name.Length; i++)
+        {
+            if (name[i] < 0x20) return false;
+        }
         return !IsWindowsReservedName(trimmed);
     }
 
@@ -535,29 +597,48 @@ public static class ChartConversion
         if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
             return false;
 
+        var srcInfo = new FileInfo(src);
         if (File.Exists(dest))
         {
-            var s = new FileInfo(src);
-            var d = new FileInfo(dest);
-            if (s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc)
+            var destInfo = new FileInfo(dest);
+            if (srcInfo.Length == destInfo.Length && srcInfo.LastWriteTimeUtc == destInfo.LastWriteTimeUtc)
                 return false;
         }
 
-        // File.Copy also copies the read-only flag (songs taken from a CD, a zip or some sync folders). A read-only
-        // copy can be neither overwritten when the song changes nor pruned when it is removed, so never leave one.
-        ClearReadOnly(dest);
-        File.Copy(src, dest, overwrite: true);
-        ClearReadOnly(dest);
+        // Copy via a shared read stream into a temp file and atomically replace so an open audio/image
+        // editor does not cause sharing violations and an interrupted copy never leaves a partial file.
+        // Do not copy the read-only flag (songs taken from a CD, a zip or some sync folders).
+        string tmpPath = dest + ".tmp";
+        try
+        {
+            ClearReadOnly(tmpPath);
+            using (var input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var output = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                input.CopyTo(output);
+            }
+            File.SetLastWriteTimeUtc(tmpPath, srcInfo.LastWriteTimeUtc);
+        }
+        catch
+        {
+            if (File.Exists(tmpPath))
+            {
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
+            }
+            throw;
+        }
+
+        UnbeatableExporter.ReplaceFileAtomically(tmpPath, dest);
         return true;
     }
 
     /// <summary>Drops the read-only flag from a file the mod generated, so it can be replaced or deleted.</summary>
-    public static void ClearReadOnly(string path)
-    {
-        var info = new FileInfo(path);
-        if (info.Exists && info.IsReadOnly)
-            info.IsReadOnly = false;
-    }
+    public static void ClearReadOnly(string path) => UnbeatableExporter.ClearReadOnly(path);
 
     public static string StripHoldEndSuffix(string name)
     {

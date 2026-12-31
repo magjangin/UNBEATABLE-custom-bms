@@ -38,9 +38,16 @@ public static class UnbeatableExporter
         string difficultyName,
         string creator)
     {
+        if (chart == null) throw new ArgumentNullException(nameof(chart));
+        if (timing == null) throw new ArgumentNullException(nameof(timing));
+        if (string.IsNullOrWhiteSpace(songFolder)) throw new ArgumentException("Song folder path cannot be empty.", nameof(songFolder));
+        if (string.IsNullOrWhiteSpace(difficultyName)) throw new ArgumentException("Difficulty name cannot be empty.", nameof(difficultyName));
+
         Directory.CreateDirectory(songFolder);
 
-        int estimatedCapacity = Math.Max(512, (notes.Count + channel18Events.Count) * 32 + 512);
+        int noteCount = notes?.Count ?? 0;
+        int flipCount = channel18Events?.Count ?? 0;
+        int estimatedCapacity = Math.Max(512, (noteCount + flipCount) * 32 + 512);
         var sb = new StringBuilder(estimatedCapacity);
         WriteHeader(sb, chart, songFolder, audioFileNameInFolder, difficultyName, creator);
         WriteTimingPoints(sb, timing);
@@ -52,7 +59,7 @@ public static class UnbeatableExporter
     {
         string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
             ? ""
-            : BmsParser.Compose(Path.GetFileName(songFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+            : BmsParser.Compose(GetFolderName(songFolder));
         string title = SanitizeHeaderValue(string.IsNullOrWhiteSpace(chart.Title)
             ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
             : chart.Title);
@@ -82,9 +89,9 @@ public static class UnbeatableExporter
         sb.Append("[TimingPoints]\r\n");
         foreach (var (timeMs, bpm) in timing.BpmTimeline)
         {
-            if (!IsFinite(timeMs) || !IsFinite(bpm) || bpm <= 0) continue;
+            if (!BmsTiming.IsFinite(timeMs) || !BmsTiming.IsFinitePositive(bpm)) continue;
             double beatLength = 60000.0 / bpm;
-            if (!IsFinite(beatLength) || beatLength <= 0) continue;
+            if (!BmsTiming.IsFinitePositive(beatLength)) continue;
             sb.AppendFormat(CultureInfo.InvariantCulture, "{0:F0},{1:F6},4,1,0,100,1,0\r\n", timeMs, beatLength);
         }
         sb.Append("\r\n");
@@ -104,11 +111,19 @@ public static class UnbeatableExporter
     private static List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)> BuildTimeline(
         List<OutNote> notes, List<(double TimeMs, bool IsRealTurn)> channel18Events)
     {
-        var timeline = new List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)>(notes.Count + channel18Events.Count);
-        foreach (var note in notes)
-            timeline.Add((note.TimeMs, HitKind.Note, timeline.Count, note));
-        foreach (var (timeMs, isRealTurn) in channel18Events)
-            timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
+        int noteCount = notes?.Count ?? 0;
+        int flipCount = channel18Events?.Count ?? 0;
+        var timeline = new List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)>(noteCount + flipCount);
+        if (notes != null)
+        {
+            foreach (var note in notes)
+                timeline.Add((note.TimeMs, HitKind.Note, timeline.Count, note));
+        }
+        if (channel18Events != null)
+        {
+            foreach (var (timeMs, isRealTurn) in channel18Events)
+                timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
+        }
 
         timeline.Sort((a, b) =>
         {
@@ -131,7 +146,7 @@ public static class UnbeatableExporter
         string separator = "";
         foreach (var (timeMs, kind, _, note) in timeline)
         {
-            if (!IsExportableTime(timeMs)) continue;
+            if (!BmsTiming.IsExportableTime(timeMs)) continue;
             if (kind == HitKind.Note && !IsExportableNote(note)) continue;
 
             if (kind != HitKind.Note || note.SideIndex != currentSide)
@@ -157,7 +172,41 @@ public static class UnbeatableExporter
         if (note.HeightIndex < 0 || note.HeightIndex >= XForHeight.Length) return false;
         if (note.SideIndex != 0 && note.SideIndex != 1) return false;
         if (!note.EndTimeMs.HasValue) return !note.IsHoldType;
-        return IsExportableTime(note.EndTimeMs.Value) && note.EndTimeMs.Value > note.TimeMs;
+        return BmsTiming.IsExportableTime(note.EndTimeMs.Value) && note.EndTimeMs.Value > note.TimeMs;
+    }
+
+    internal static string GetFolderName(string path) =>
+        Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+    internal static void ClearReadOnly(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.Exists && info.IsReadOnly)
+            info.IsReadOnly = false;
+    }
+
+    internal static void ReplaceFileAtomically(string tmpPath, string targetPath)
+    {
+        try
+        {
+            ClearReadOnly(targetPath);
+            if (File.Exists(targetPath))
+                File.Replace(tmpPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            else
+                File.Move(tmpPath, targetPath);
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
+            }
+        }
     }
 
     private static void SaveAtomically(string path, string text)
@@ -165,26 +214,24 @@ public static class UnbeatableExporter
         string tmpPath = path + ".tmp";
         try
         {
+            ClearReadOnly(tmpPath);
             File.WriteAllText(tmpPath, text, Utf8NoBom);
-            if (File.Exists(path))
-                File.Replace(tmpPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
-            else
-                File.Move(tmpPath, path);
         }
-        finally
+        catch
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
             }
+            throw;
         }
+        ReplaceFileAtomically(tmpPath, path);
     }
-
-    private static bool IsFinite(double value) =>
-        !double.IsNaN(value) && !double.IsInfinity(value);
-
-    private static bool IsExportableTime(double timeMs) =>
-        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private static string SanitizeHeaderValue(string value)
     {

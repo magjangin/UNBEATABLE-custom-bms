@@ -33,12 +33,10 @@ public static class ForceLoadCustomSongsPatch
 
     // Parameterless overload only: a plain GetMethod("Awake") would throw AmbiguousMatchException from this
     // static initializer if an update ever added an Awake overload.
-    private static readonly MethodInfo AwakeMethod = DatabaseType?.GetMethod(
+    private static readonly MethodInfo AwakeMethod = ResolveParameterlessMethod(
+        DatabaseType,
         "Awake",
-        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-        null,
-        Type.EmptyTypes,
-        null);
+        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
     private static readonly FieldInfo LoadCustomSongsField = ResolveBoolField(
         DatabaseType,
@@ -50,12 +48,12 @@ public static class ForceLoadCustomSongsPatch
         BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public,
         CustomCategoryFieldCandidates);
 
-    private static readonly PropertyInfo SelectableCategoriesProperty = ResolveProperty(
+    private static readonly PropertyInfo SelectableCategoriesProperty = UnbeatableModEntry.ResolveProperty(
         DatabaseType,
         "SelectableCategories",
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-    private static readonly PropertyInfo InstanceProperty = ResolveProperty(
+    private static readonly PropertyInfo InstanceProperty = UnbeatableModEntry.ResolveProperty(
         DatabaseType,
         "Instance",
         BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
@@ -90,7 +88,7 @@ public static class ForceLoadCustomSongsPatch
         {
             _boundLogged = true;
             UnbeatableModEntry.Log.Msg(
-                $"ForceLoadCustomSongsPatch bound (game={Application.version}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
+                $"ForceLoadCustomSongsPatch bound (game={SafeGetGameVersion()}, type={DatabaseType.FullName}, flag={LoadCustomSongsField.Name}, category={CustomCategoryField?.Name ?? "missing"}, prop={SelectableCategoriesProperty?.Name ?? "missing"}, instance={InstanceProperty?.Name ?? "missing"}).");
         }
 
         return true;
@@ -138,23 +136,28 @@ public static class ForceLoadCustomSongsPatch
             if (SelectableCategoriesProperty.GetValue(__instance) is not IList existing || existing.Contains(customCategory))
                 return;
 
-            if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
-            {
-                // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
-                var categories = (IList)Activator.CreateInstance(existing.GetType());
-                foreach (var category in existing)
-                    categories.Add(category);
-                categories.Add(customCategory);
-                SelectableCategoriesProperty.SetValue(__instance, categories);
-            }
-            else if (!existing.IsReadOnly && !existing.IsFixedSize)
-            {
-                existing.Add(customCategory);
-            }
+            AppendCustomCategory(__instance, existing, customCategory);
         }
         catch (Exception ex)
         {
             UnbeatableModEntry.Log?.Warning($"Failed to verify customCategory in SelectableCategories: {ex.Message}");
+        }
+    }
+
+    private static void AppendCustomCategory(object instance, IList existing, object customCategory)
+    {
+        if (SelectableCategoriesProperty.CanWrite && existing.GetType().GetConstructor(Type.EmptyTypes) != null)
+        {
+            // Same concrete list type (List<BeatmapIndex.Category> today) without naming it at compile time.
+            var categories = (IList)Activator.CreateInstance(existing.GetType());
+            foreach (var category in existing)
+                categories.Add(category);
+            categories.Add(customCategory);
+            SelectableCategoriesProperty.SetValue(instance, categories);
+        }
+        else if (!existing.IsReadOnly && !existing.IsFixedSize)
+        {
+            existing.Add(customCategory);
         }
     }
 
@@ -185,14 +188,26 @@ public static class ForceLoadCustomSongsPatch
         }
     }
 
-    private static PropertyInfo ResolveProperty(Type type, string name, BindingFlags flags)
+    private static string SafeGetGameVersion()
+    {
+        try
+        {
+            return Application.version;
+        }
+        catch (Exception)
+        {
+            return "unknown";
+        }
+    }
+
+    private static MethodInfo ResolveParameterlessMethod(Type type, string name, BindingFlags flags)
     {
         if (type == null) return null;
         try
         {
-            return type.GetProperty(name, flags);
+            return type.GetMethod(name, flags, null, Type.EmptyTypes, null);
         }
-        catch (AmbiguousMatchException)
+        catch (Exception)
         {
             return null;
         }
@@ -203,8 +218,8 @@ public static class ForceLoadCustomSongsPatch
         if (type == null) return null;
         foreach (var name in candidates)
         {
-            var field = type.GetField(name, flags);
-            if (field != null && field.FieldType == typeof(bool) && !field.IsInitOnly && !field.IsLiteral)
+            var field = UnbeatableModEntry.ResolveField(type, name, flags);
+            if (UnbeatableModEntry.IsWritableBoolField(field))
                 return field;
         }
         return null;
@@ -215,7 +230,7 @@ public static class ForceLoadCustomSongsPatch
         if (type == null) return null;
         foreach (var name in candidates)
         {
-            var field = type.GetField(name, flags);
+            var field = UnbeatableModEntry.ResolveField(type, name, flags);
             if (field != null) return field;
         }
         return null;

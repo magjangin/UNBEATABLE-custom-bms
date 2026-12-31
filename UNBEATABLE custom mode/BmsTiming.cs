@@ -27,6 +27,8 @@ public sealed class BmsTiming
 
     public BmsTiming(BmsChart chart)
     {
+        if (chart == null) throw new ArgumentNullException(nameof(chart));
+
         double currentTime = 0.0;
         double currentBpm = IsFinitePositive(chart.InitialBpm) ? chart.InitialBpm : 130.0;
         BpmTimeline.Add((0.0, currentBpm));
@@ -143,7 +145,7 @@ public sealed class BmsTiming
     public double GetTime(int measure, double fraction)
     {
         if (measure < 0) return 0.0;
-        if (double.IsNaN(fraction) || double.IsInfinity(fraction)) return double.NaN;
+        if (!IsFinite(fraction)) return double.NaN;
         if (measure >= _measureBreakpoints.Length)
         {
             double extraMeasures = (measure - _measureBreakpoints.Length) + fraction;
@@ -188,7 +190,7 @@ public sealed class BmsTiming
 
     private void RecordBpmPoint(double timeMs, double bpm)
     {
-        if (double.IsNaN(timeMs) || double.IsInfinity(timeMs) || !IsFinitePositive(bpm))
+        if (!IsFinite(timeMs) || !IsFinitePositive(bpm))
             return;
 
         if (BpmTimeline.Count > 0)
@@ -228,8 +230,16 @@ public sealed class BmsTiming
         return int.TryParse(token, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value) && value > 0;
     }
 
-    private static bool IsFinitePositive(double value) =>
-        !double.IsNaN(value) && !double.IsInfinity(value) && value > 0;
+    internal static bool IsFinite(double value) =>
+        !double.IsNaN(value) && !double.IsInfinity(value);
+
+    internal static bool IsFinitePositive(double value) =>
+        IsFinite(value) && value > 0;
+
+    // The [HitObjects] time column is written with "F0": Infinity/NaN would be emitted as text, and anything
+    // past int.MaxValue ms does not fit the integer column the game parses.
+    internal static bool IsExportableTime(double timeMs) =>
+        !double.IsNaN(timeMs) && timeMs >= 0.0 && timeMs <= int.MaxValue;
 
     private enum EventKind { Bpm, Stop }
 }

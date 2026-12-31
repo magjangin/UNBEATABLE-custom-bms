@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using BmsToUnbeatable;
 
 namespace UnbeatableCustomMode;
 
@@ -34,31 +35,14 @@ public static class HwaCacheStore
 
         try
         {
-            string[] lines = File.ReadAllLines(cachePath);
+            string[] lines = BmsParser.ReadAllLinesShared(cachePath);
             if (lines.Length == 0 || !string.Equals(lines[0].Trim(), "#version=" + expectedVersion, StringComparison.Ordinal))
                 return entries;
 
             for (int i = 1; i < lines.Length; i++)
             {
-                string line = lines[i].Trim();
-                if (line.Length == 0) continue;
-
-                string[] parts = line.Split('|');
-                if (parts.Length < 5 || parts.Length > 6) continue;
-                if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) continue;
-
-                if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) continue;
-                if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) || ticks < 0) continue;
-
-                entries[parts[0]] = new HwaCacheEntry
-                {
-                    Difficulty = parts[0],
-                    BmsName = parts[1],
-                    BmsLength = len,
-                    BmsLastWriteUtcTicks = ticks,
-                    AudioFileName = parts[4],
-                    StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
-                };
+                if (TryParseEntry(lines[i], out var entry))
+                    entries[entry.Difficulty] = entry;
             }
         }
         catch (Exception ex)
@@ -68,6 +52,31 @@ public static class HwaCacheStore
         }
 
         return entries;
+    }
+
+    private static bool TryParseEntry(string rawLine, out HwaCacheEntry entry)
+    {
+        entry = null;
+        string line = rawLine.Trim();
+        if (line.Length == 0) return false;
+
+        string[] parts = line.Split('|');
+        if (parts.Length < 5 || parts.Length > 6) return false;
+        if (string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1])) return false;
+
+        if (!long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) || len < 0) return false;
+        if (!long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks) || ticks < 0) return false;
+
+        entry = new HwaCacheEntry
+        {
+            Difficulty = parts[0],
+            BmsName = parts[1],
+            BmsLength = len,
+            BmsLastWriteUtcTicks = ticks,
+            AudioFileName = parts[4],
+            StageCoverFile = parts.Length == 6 ? parts[5] : string.Empty
+        };
+        return true;
     }
 
     /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
@@ -100,7 +109,7 @@ public static class HwaCacheStore
         foreach (var dir in customSongDirs)
         {
             if (string.IsNullOrWhiteSpace(dir)) continue;
-            string name = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            string name = UnbeatableExporter.GetFolderName(dir);
             if (!live.Contains(name) && IsConvertedSongFolder(dir))
                 orphans.Add(dir);
         }
@@ -178,7 +187,7 @@ public static class HwaCacheStore
         return true;
     }
 
-    private static bool TryDelete(string path, Action<string, Exception> onDeleteFailed)
+    internal static bool TryDelete(string path, Action<string, Exception> onDeleteFailed)
     {
         try
         {
@@ -197,9 +206,13 @@ public static class HwaCacheStore
     private static bool IsManagedFileName(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
-            name.EndsWith(".txt.tmp", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, CacheFileName + ".tmp", StringComparison.OrdinalIgnoreCase))
+        if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        {
+            string baseName = name.Substring(0, name.Length - 4);
+            return string.Equals(baseName, CacheFileName, StringComparison.OrdinalIgnoreCase) ||
+                IsManagedFileName(baseName);
+        }
+        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
             return true;
 
         foreach (var media in MirroredMediaFileNames)
@@ -239,19 +252,23 @@ public static class HwaCacheStore
 
         try
         {
+            ChartConversion.ClearReadOnly(tmpPath);
             File.WriteAllLines(tmpPath, lines);
-            if (File.Exists(cachePath))
-                File.Replace(tmpPath, cachePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
-            else
-                File.Move(tmpPath, cachePath);
         }
-        finally
+        catch
         {
             if (File.Exists(tmpPath))
             {
-                try { File.Delete(tmpPath); } catch { /* best-effort cleanup */ }
+                try
+                {
+                    ChartConversion.ClearReadOnly(tmpPath);
+                    File.Delete(tmpPath);
+                }
+                catch { /* best-effort cleanup */ }
             }
+            throw;
         }
+        UnbeatableExporter.ReplaceFileAtomically(tmpPath, cachePath);
     }
 
     private static bool IsValidCacheEntry(HwaCacheEntry entry) =>

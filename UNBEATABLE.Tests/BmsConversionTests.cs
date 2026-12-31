@@ -1535,4 +1535,274 @@ public sealed class BmsConversionTests : IDisposable
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void HwaCache_Load_ReadsWhileAnotherProcessKeepsItOpen()
+    {
+        string dir = Path.Combine(_tempDir, "SharedCache");
+        Directory.CreateDirectory(dir);
+        string cachePath = Path.Combine(dir, HwaCacheStore.CacheFileName);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "chart.bms", BmsLength = 123, BmsLastWriteUtcTicks = 456, AudioFileName = "music.ogg", StageCoverFile = "cover.png" },
+        });
+
+        using var writer = new FileStream(cachePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+
+        Assert.Single(loaded);
+        Assert.Equal("chart.bms", loaded["Hard"].BmsName);
+    }
+
+    [Fact]
+    public void HwaCache_Save_OverwritesReadOnlyCacheAndReadOnlyTmpFile()
+    {
+        string dir = Path.Combine(_tempDir, "ReadOnlyCache");
+        Directory.CreateDirectory(dir);
+        string cachePath = Path.Combine(dir, HwaCacheStore.CacheFileName);
+        string tmpPath = cachePath + ".tmp";
+
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Easy", BmsName = "v1.bms", BmsLength = 10, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+        });
+        File.WriteAllText(tmpPath, "stale");
+        File.SetAttributes(cachePath, FileAttributes.ReadOnly);
+        File.SetAttributes(tmpPath, FileAttributes.ReadOnly);
+
+        try
+        {
+            HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+            {
+                new HwaCacheEntry { Difficulty = "Hard", BmsName = "v2.bms", BmsLength = 20, BmsLastWriteUtcTicks = 2, AudioFileName = "music.ogg" },
+            });
+
+            Assert.False(File.Exists(tmpPath));
+            var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+            Assert.Equal("v2.bms", Assert.Single(loaded.Values).BmsName);
+        }
+        finally
+        {
+            if (File.Exists(cachePath)) File.SetAttributes(cachePath, FileAttributes.Normal);
+            if (File.Exists(tmpPath)) File.SetAttributes(tmpPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void Export_OverwritesReadOnlyTxtAndReadOnlyTmpFile()
+    {
+        string outDir = Path.Combine(_tempDir, "ReadOnlyExport");
+        Directory.CreateDirectory(outDir);
+        string txtPath = Path.Combine(outDir, "Hard.txt");
+        string tmpPath = txtPath + ".tmp";
+        File.WriteAllText(txtPath, "old");
+        File.WriteAllText(tmpPath, "stale");
+        File.SetAttributes(txtPath, FileAttributes.ReadOnly);
+        File.SetAttributes(tmpPath, FileAttributes.ReadOnly);
+
+        try
+        {
+            var chart = new BmsChart { Title = "NewTitle", Artist = "Tester", InitialBpm = 120 };
+            var timing = new BmsTiming(chart);
+            UnbeatableExporter.Export(
+                chart,
+                timing,
+                new List<OutNote> { new() { TimeMs = 500.0, HeightIndex = 0, SideIndex = 0 } },
+                null,
+                outDir,
+                "music.ogg",
+                "Hard",
+                "Tester");
+
+            Assert.False(File.Exists(tmpPath));
+            string content = File.ReadAllText(txtPath);
+            Assert.Contains("Title:NewTitle", content);
+            Assert.Contains("200,192,500,1,0,", content);
+        }
+        finally
+        {
+            if (File.Exists(txtPath)) File.SetAttributes(txtPath, FileAttributes.Normal);
+            if (File.Exists(tmpPath)) File.SetAttributes(tmpPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void CopyIfChanged_CopiesAtomicallyWhileSourceIsOpenAndOverwritesReadOnlyTmp()
+    {
+        string src = Path.Combine(_tempDir, "open_audio.ogg");
+        string dest = Path.Combine(_tempDir, "dest_audio.ogg");
+        string tmp = dest + ".tmp";
+        File.WriteAllText(src, "audio-payload");
+        File.WriteAllText(tmp, "stale-tmp");
+        File.SetAttributes(tmp, FileAttributes.ReadOnly);
+
+        try
+        {
+            using (new FileStream(src, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                Assert.True(ChartConversion.CopyIfChanged(src, dest));
+            }
+
+            Assert.False(File.Exists(tmp));
+            Assert.Equal("audio-payload", File.ReadAllText(dest));
+            Assert.Equal(new FileInfo(src).LastWriteTimeUtc, new FileInfo(dest).LastWriteTimeUtc);
+            Assert.False(ChartConversion.CopyIfChanged(src, dest));
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.SetAttributes(tmp, FileAttributes.Normal);
+            if (File.Exists(dest)) File.SetAttributes(dest, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public void GetOwnedFileNames_IncludesLeftoverMediaAndAudioTmpFiles()
+    {
+        string dir = Path.Combine(_tempDir, "OwnedTmp");
+        Directory.CreateDirectory(dir);
+        File.WriteAllLines(Path.Combine(dir, HwaCacheStore.CacheFileName), new[] { "#version=" + ModMetadata.CacheFormatVersion });
+        string[] files = { "music.ogg.tmp", "cover.png.tmp", "video.webm.tmp", "Hard.txt.tmp", "notes.md.tmp" };
+        foreach (var f in files)
+            File.WriteAllText(Path.Combine(dir, f), "x");
+
+        var owned = HwaCacheStore.GetOwnedFileNames(dir);
+
+        Assert.Contains("music.ogg.tmp", owned);
+        Assert.Contains("cover.png.tmp", owned);
+        Assert.Contains("video.webm.tmp", owned);
+        Assert.Contains("Hard.txt.tmp", owned);
+        Assert.DoesNotContain("notes.md.tmp", owned);
+    }
+
+    [Theory]
+    [InlineData("CLOCK$")]
+    [InlineData("clock$.png")]
+    [InlineData("a<b")]
+    [InlineData("a>b")]
+    [InlineData("a:b")]
+    [InlineData("a\"b")]
+    [InlineData("a|b")]
+    [InlineData("a?b")]
+    [InlineData("a*b")]
+    [InlineData("a\tb")]
+    [InlineData("a\nb")]
+    [InlineData("a\0b")]
+    public void IsValidSongFolderName_RejectsClockAndCrossPlatformInvalidChars(string name)
+    {
+        Assert.False(ChartConversion.IsValidSongFolderName(name));
+    }
+
+    [Fact]
+    public void SelectAudioFile_SinglePassRespectsPriorityAndIgnoresAppleDouble()
+    {
+        var files = new[]
+        {
+            "._music.ogg",
+            "keysound.wav",
+            "audio.ogg",
+            "song.mp3",
+            "BGM.WAV",
+            "MUSIC.MP3",
+        };
+        Assert.Equal("MUSIC.MP3", ChartConversion.SelectAudioFile(files));
+
+        var withBest = new[] { "BGM.ogg", "music.mp3", "music.OGG", "._music.ogg" };
+        Assert.Equal("music.OGG", ChartConversion.SelectAudioFile(withBest));
+    }
+
+    [Fact]
+    public void UnbeatableExporter_Export_GuardsNullAndEmptyArguments()
+    {
+        var chart = new BmsChart { Title = "GuardTest", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        string outDir = Path.Combine(_tempDir, "ExportGuard");
+
+        Assert.Throws<ArgumentNullException>(() => UnbeatableExporter.Export(null, timing, null, null, outDir, "music.ogg", "Hard", "hwa"));
+        Assert.Throws<ArgumentNullException>(() => UnbeatableExporter.Export(chart, null, null, null, outDir, "music.ogg", "Hard", "hwa"));
+        Assert.Throws<ArgumentException>(() => UnbeatableExporter.Export(chart, timing, null, null, " ", "music.ogg", "Hard", "hwa"));
+        Assert.Throws<ArgumentException>(() => UnbeatableExporter.Export(chart, timing, null, null, outDir, "music.ogg", " ", "hwa"));
+
+        UnbeatableExporter.Export(chart, timing, null, null, outDir, "music.ogg", "Hard", "hwa");
+        Assert.True(File.Exists(Path.Combine(outDir, "Hard.txt")));
+    }
+
+    [Fact]
+    public void ChartConversion_And_BmsTiming_GuardNullInputs()
+    {
+        var chart = new BmsChart { InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+
+        Assert.Throws<ArgumentNullException>(() => new BmsTiming(null));
+        Assert.Empty(ChartConversion.BuildNotes(null, timing, "Song"));
+        Assert.Empty(ChartConversion.BuildNotes(chart, null, "Song"));
+        Assert.Empty(ChartConversion.CollectChannel18Events(null, timing, "Song"));
+        Assert.Empty(ChartConversion.CollectChannel18Events(chart, null, "Song"));
+
+        string warning = null;
+        Assert.Equal(ChartConversion.FallbackDifficulty, ChartConversion.ResolveDifficulty(" ", "Song", msg => warning = msg));
+        Assert.NotNull(warning);
+    }
+
+    [Fact]
+    public void BmsParser_ParseContent_TrimsHeaderAndMeasureValues()
+    {
+        string bms = "  #TITLE\t  Trimmed Song \t\n  #WAV01 \t Default.wav \t \n  #BPM \t 145.25 \t \n  #00011: \t 0100 \t \n";
+        var chart = BmsParser.ParseContent(bms);
+
+        Assert.Equal("Trimmed Song", chart.Title);
+        Assert.Equal("Default.wav", chart.WavDefs["01"]);
+        Assert.Equal(145.25, chart.InitialBpm, 3);
+        Assert.Equal(new[] { "01", "00" }, chart.GetChannel(0, "11"));
+    }
+
+    [Fact]
+    public void BmsConversion_UnderCommaDecimalCulture_ProducesInvariantOutput()
+    {
+        var prev = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            string bms = "#TITLE CultureTest\n#BPM 128.5\n#WAV01 Hold.wav\n#WAV02 Hold_end.wav\n#00011:0102\n";
+            var chart = BmsParser.ParseContent(bms);
+            var timing = new BmsTiming(chart);
+            var notes = ChartConversion.BuildNotes(chart, timing, "CultureTest");
+
+            string outDir = Path.Combine(_tempDir, "CultureSong");
+            UnbeatableExporter.Export(chart, timing, notes, new List<(double, bool)>(), outDir, "music.ogg", "Hard", "hwa");
+
+            string content = File.ReadAllText(Path.Combine(outDir, "Hard.txt"));
+            Assert.Contains("0,466.926070,4,1,0,100,1,0", content);
+            Assert.DoesNotContain("466,926", content);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = prev;
+        }
+    }
+
+    [Theory]
+    [InlineData("dir/sub\\._music.ogg", false, false)]
+    [InlineData("dir/._sub\\music.ogg", true, false)]
+    [InlineData("dir\\sub/._chart.bme", false, false)]
+    [InlineData("dir\\._sub/chart.bme", false, true)]
+    public void ExtensionHelpers_HandleMixedSeparatorsWithAppleDouble(string path, bool isAudio, bool isBms)
+    {
+        Assert.Equal(isAudio, ChartConversion.IsAudioFile(path));
+        Assert.Equal(isBms, ChartConversion.IsBmsFile(path));
+    }
+
+    [Fact]
+    public void BmsParser_ReadAllBytesShared_HandlesFilesLargerThanOneMegabyte()
+    {
+        string path = Path.Combine(_tempDir, "large.bms");
+        int payloadLen = 1024 * 1024 + 12345;
+        var data = new byte[payloadLen];
+        Array.Fill(data, (byte)'#');
+        File.WriteAllBytes(path, data);
+
+        byte[] read = BmsParser.ReadAllBytesShared(path);
+        Assert.Equal(payloadLen, read.Length);
+        Assert.Equal((byte)'#', read[0]);
+        Assert.Equal((byte)'#', read[^1]);
+    }
 }

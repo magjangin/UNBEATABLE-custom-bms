@@ -27,13 +27,28 @@ public static class BmsParser
     /// 곡 파일(채보·이미지·info.txt)을 읽습니다. File.ReadAllBytes는 쓰기 공유를 허용하지 않아, 편집기나 변환기가 파일을 열어 둔 동안
     /// 곡을 고르면 "다른 프로세스에서 사용 중"으로 실패했습니다.
     /// </summary>
-    private static byte[] ReadAllBytesShared(string path)
+    private const int MaxInitialReadBufferBytes = 1024 * 1024;
+
+    internal static byte[] ReadAllBytesShared(string path)
     {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var buffer = new MemoryStream((int)Math.Min(stream.Length, int.MaxValue)))
+        using (var buffer = new MemoryStream((int)Math.Min(Math.Max(0L, stream.Length), MaxInitialReadBufferBytes)))
         {
             stream.CopyTo(buffer);
             return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+        }
+    }
+
+    internal static string[] ReadAllLinesShared(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            string line;
+            while ((line = reader.ReadLine()) != null)
+                lines.Add(line);
+            return lines.ToArray();
         }
     }
 
@@ -63,70 +78,88 @@ public static class BmsParser
             var line = rawLine.Trim();
             if (line.Length < 2 || line[0] != '#') continue;
 
-            // Hot path: measure data line "#dddcc:data" (90%+ of a typical BMS file)
-            if (line.Length >= 7 && line[6] == ':' &&
-                IsAsciiDigit(line[1]) && IsAsciiDigit(line[2]) && IsAsciiDigit(line[3]) &&
-                IsAsciiDigit(line[4]) && IsAsciiDigit(line[5]))
-            {
-                int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
-                string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
-                string data = line.Substring(7).Trim();
-                chart.AddChannelData(measure, channel, data);
+            if (TryParseMeasureLine(line, chart))
                 continue;
-            }
 
-            if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
-            {
-                if (!IsObjectId(wavId, WavCommandNames))
-                    continue;
-
-                maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
-                chart.WavDefs[wavId] = wavValue;
-                continue;
-            }
-
-            if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
-            {
-                if (line.Length > 4 && char.IsWhiteSpace(line[4]))
-                {
-                    if (TryParsePositive(line.Substring(5), out var initVal))
-                        chart.InitialBpm = initVal;
-                }
-                else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
-                {
-                    if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
-                    {
-                        maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
-                        chart.BpmDefs[bpmId] = extVal;
-                    }
-                }
-                continue;
-            }
-
-            if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
-            {
-                if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
-                {
-                    maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
-                    chart.StopDefs[stopId] = stopVal;
-                }
-                continue;
-            }
-
-            if (TryParseHeaderDirective(line, "#TITLE", out string title))
-                chart.Title = title;
-            else if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
-                chart.Artist = artist;
-            else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
-                chart.Genre = genre;
-            else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
-                chart.StageFile = stageFile;
+            ParseDirectiveLine(line, chart, ref maxWavIdLength, ref maxBpmIdLength, ref maxStopIdLength);
         }
 
         chart.CellWidth = maxWavIdLength;
         chart.BpmCellWidth = maxBpmIdLength;
         chart.StopCellWidth = maxStopIdLength;
         return chart;
+    }
+
+    // Hot path: measure data line "#dddcc:data" (90%+ of a typical BMS file)
+    private static bool TryParseMeasureLine(string line, BmsChart chart)
+    {
+        if (line.Length < 7 || line[6] != ':' ||
+            !IsAsciiDigit(line[1]) || !IsAsciiDigit(line[2]) || !IsAsciiDigit(line[3]) ||
+            !IsAsciiDigit(line[4]) || !IsAsciiDigit(line[5]))
+        {
+            return false;
+        }
+
+        int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
+        string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
+        string data = TrimSlice(line, 7);
+        chart.AddChannelData(measure, channel, data);
+        return true;
+    }
+
+    private static void ParseDirectiveLine(
+        string line,
+        BmsChart chart,
+        ref int maxWavIdLength,
+        ref int maxBpmIdLength,
+        ref int maxStopIdLength)
+    {
+        if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
+        {
+            if (!IsObjectId(wavId, WavCommandNames))
+                return;
+
+            maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
+            chart.WavDefs[wavId] = wavValue;
+            return;
+        }
+
+        if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
+        {
+            if (line.Length > 4 && char.IsWhiteSpace(line[4]))
+            {
+                if (TryParsePositive(line.Substring(5), out var initVal))
+                    chart.InitialBpm = initVal;
+            }
+            else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
+            {
+                if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
+                {
+                    maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
+                    chart.BpmDefs[bpmId] = extVal;
+                }
+            }
+            return;
+        }
+
+        if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
+        {
+            if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
+            {
+                maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
+                chart.StopDefs[stopId] = stopVal;
+            }
+            return;
+        }
+
+        if (TryParseHeaderDirective(line, "#TITLE", out string title))
+            chart.Title = title;
+        else if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
+            chart.Artist = artist;
+        else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
+            chart.Genre = genre;
+        else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
+            chart.StageFile = stageFile;
     }
 
     /// <summary>
@@ -290,7 +323,7 @@ public static class BmsParser
             return false;
 
         id = line.Substring(prefixLen, i - prefixLen);
-        value = line.Substring(valStart).Trim();
+        value = TrimSlice(line, valStart);
         return value.Length > 0;
     }
 
@@ -310,8 +343,16 @@ public static class BmsParser
         if (!char.IsWhiteSpace(line[len]))
             return false;
 
-        value = line.Substring(len + 1).Trim();
+        value = TrimSlice(line, len + 1);
         return true;
+    }
+
+    private static string TrimSlice(string s, int start)
+    {
+        int end = s.Length;
+        while (start < end && char.IsWhiteSpace(s[start])) start++;
+        while (end > start && char.IsWhiteSpace(s[end - 1])) end--;
+        return start == end ? string.Empty : (start == 0 && end == s.Length ? s : s.Substring(start, end - start));
     }
 
     private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
@@ -325,7 +366,5 @@ public static class BmsParser
     // aborting the whole song (BPM <= 0 or Infinity/NaN would corrupt timestamps).
     private static bool TryParsePositive(string s, out double value) =>
         double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
-        !double.IsNaN(value) &&
-        !double.IsInfinity(value) &&
-        value > 0;
+        BmsTiming.IsFinitePositive(value);
 }

@@ -32,6 +32,8 @@ public static class HwaSongLoader
 
     public static void ConvertAll(MelonLogger.Instance logger, bool pruneOrphanedSongs = true)
     {
+        if (logger == null) return;
+
         string gameRoot = MelonEnvironment.GameRootDirectory;
         string persistentData = Application.persistentDataPath;
         if (string.IsNullOrWhiteSpace(gameRoot) || string.IsNullOrWhiteSpace(persistentData))
@@ -41,26 +43,8 @@ public static class HwaSongLoader
         }
 
         var sw = Stopwatch.StartNew();
-        string hwaRoot = Path.Combine(gameRoot, "hwa");
-        string customSongsRoot = Path.Combine(persistentData, "CustomSongs");
-        string[] songDirs;
-        bool hwaRootExisted;
-        try
-        {
-            // A missing hwa/ means a fresh or different install sharing the same persistentDataPath
-            // (e.g. a second, downgraded copy of the game): none of the converted songs came from it.
-            hwaRootExisted = Directory.Exists(hwaRoot);
-            Directory.CreateDirectory(hwaRoot);
-            Directory.CreateDirectory(customSongsRoot);
-            songDirs = Directory.GetDirectories(hwaRoot);
-        }
-        catch (Exception ex)
-        {
-            // Runs inside OnInitializeMelon: an unwritable or missing folder must surface as one clear log
-            // line instead of an unhandled exception out of the mod's initializer.
-            logger.Error($"HwaSongLoader: cannot prepare '{hwaRoot}' or '{customSongsRoot}' ({ex.Message}) - skipping conversion.");
+        if (!TryPrepareDirectories(gameRoot, persistentData, logger, out string hwaRoot, out string customSongsRoot, out bool hwaRootExisted, out string[] songDirs))
             return;
-        }
 
         var stats = new ConversionStats { SongFolders = songDirs.Length };
 
@@ -95,6 +79,38 @@ public static class HwaSongLoader
         logger.Msg($"HwaSongLoader: {stats.SongFolders} folder(s) scanned ({stats.ConvertedCharts} converted, {stats.CachedCharts} cached, {stats.FailedCharts} failed, {stats.FailedSongs} folder(s) failed, {stats.RemovedSongs} orphaned song(s) removed) in {sw.ElapsedMilliseconds}ms.");
     }
 
+    private static bool TryPrepareDirectories(
+        string gameRoot,
+        string persistentData,
+        MelonLogger.Instance logger,
+        out string hwaRoot,
+        out string customSongsRoot,
+        out bool hwaRootExisted,
+        out string[] songDirs)
+    {
+        hwaRoot = Path.Combine(gameRoot, "hwa");
+        customSongsRoot = Path.Combine(persistentData, "CustomSongs");
+        hwaRootExisted = false;
+        songDirs = Array.Empty<string>();
+        try
+        {
+            // A missing hwa/ means a fresh or different install sharing the same persistentDataPath
+            // (e.g. a second, downgraded copy of the game): none of the converted songs came from it.
+            hwaRootExisted = Directory.Exists(hwaRoot);
+            Directory.CreateDirectory(hwaRoot);
+            Directory.CreateDirectory(customSongsRoot);
+            songDirs = Directory.GetDirectories(hwaRoot);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Runs inside OnInitializeMelon: an unwritable or missing folder must surface as one clear log
+            // line instead of an unhandled exception out of the mod's initializer.
+            logger.Error($"HwaSongLoader: cannot prepare '{hwaRoot}' or '{customSongsRoot}' ({ex.Message}) - skipping conversion.");
+            return false;
+        }
+    }
+
     /// <summary>
     /// A CustomSongs/&lt;song&gt;/ folder this mod created (it holds ".hwa-cache") whose hwa/&lt;song&gt;/ source
     /// is gone would otherwise stay in song select forever. Only the files the mod itself wrote are
@@ -110,7 +126,7 @@ public static class HwaSongLoader
 
         foreach (var outDir in orphans)
         {
-            string songName = Path.GetFileName(outDir);
+            string songName = UnbeatableExporter.GetFolderName(outDir);
             bool removed = HwaCacheStore.DeleteOwnedFiles(
                 outDir,
                 (path, ex) => logger.Warning($"'{songName}': could not remove orphaned '{Path.GetFileName(path)}' ({ex.Message}) - will retry next launch."));
@@ -125,7 +141,7 @@ public static class HwaSongLoader
 
     private static void ConvertOne(string songDir, string customSongsRoot, ConversionStats stats, MelonLogger.Instance logger)
     {
-        string songName = Path.GetFileName(songDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        string songName = UnbeatableExporter.GetFolderName(songDir);
         if (!ChartConversion.IsValidSongFolderName(songName))
         {
             logger.Warning($"Skipping folder '{songName}' - invalid or reserved Windows folder name.");
@@ -156,7 +172,7 @@ public static class HwaSongLoader
         // copied (tens of MB) audio file that nothing would ever remove.
         string outDir = Path.Combine(customSongsRoot, songName);
         string audioFileName = Path.GetFileName(audioPath);
-        string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : new string[0];
+        string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : Array.Empty<string>();
 
         var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion, msg => logger.Warning($"'{songName}': {msg}"));
         var charts = new SongCharts();
@@ -175,6 +191,19 @@ public static class HwaSongLoader
             HwaCacheStore.Save(outDir, ModMetadata.CacheFormatVersion, charts.NextCache.Values);
         }
 
+        SyncSongOutputs(songDir, outDir, songName, audioPath, audioFileName, existingOutFiles, charts, logger);
+    }
+
+    private static void SyncSongOutputs(
+        string songDir,
+        string outDir,
+        string songName,
+        string audioPath,
+        string audioFileName,
+        string[] existingOutFiles,
+        SongCharts charts,
+        MelonLogger.Instance logger)
+    {
         ChartConversion.CopyIfChanged(audioPath, Path.Combine(outDir, audioFileName));
 
         // A chart kept from an earlier run (preserved) still names the audio it was exported with, and the
@@ -232,12 +261,7 @@ public static class HwaSongLoader
             }
 
             var bmsInfo = new FileInfo(bmsPath);
-            if (cache.TryGetValue(difficulty, out var cached) &&
-                string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
-                cached.BmsLength == bmsInfo.Length &&
-                cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
-                string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(Path.Combine(outDir, difficulty + ".txt")))
+            if (IsCacheHit(cache, difficulty, bmsName, bmsInfo, audioFileName, outDir, out var cached))
             {
                 charts.Claim(cached);
                 stats.CachedCharts++;
@@ -272,6 +296,23 @@ public static class HwaSongLoader
         }
     }
 
+    private static bool IsCacheHit(
+        Dictionary<string, HwaCacheEntry> cache,
+        string difficulty,
+        string bmsName,
+        FileInfo bmsInfo,
+        string audioFileName,
+        string outDir,
+        out HwaCacheEntry cached)
+    {
+        return cache.TryGetValue(difficulty, out cached) &&
+            string.Equals(cached.BmsName, bmsName, StringComparison.OrdinalIgnoreCase) &&
+            cached.BmsLength == bmsInfo.Length &&
+            cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
+            string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(outDir, difficulty + ".txt"));
+    }
+
     /// <summary>Writes one BMS as "&lt;difficulty&gt;.txt". Returns null (nothing written) when it has no playable notes.</summary>
     private static BmsChart ExportChart(string bmsPath, string songName, string outDir, string audioFileName, string difficulty, MelonLogger.Instance logger)
     {
@@ -300,7 +341,12 @@ public static class HwaSongLoader
         string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
         UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
 
-        int realTurns = channel18Events.Count(e => e.IsRealTurn);
+        int realTurns = 0;
+        for (int i = 0; i < channel18Events.Count; i++)
+        {
+            if (channel18Events[i].IsRealTurn)
+                realTurns++;
+        }
         int centerFlourishes = channel18Events.Count - realTurns;
         logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
         return chart;
@@ -316,7 +362,7 @@ public static class HwaSongLoader
             ? null
             : ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
-            ChartConversion.CopyIfChanged(stageCover, Path.Combine(outDir, "cover.png"));
+            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, "cover.png"), songName, "cover.png", logger);
         else
             SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
     }
@@ -327,12 +373,24 @@ public static class HwaSongLoader
         string dest = Path.Combine(outDir, fileName);
         if (File.Exists(src))
         {
-            ChartConversion.CopyIfChanged(src, dest);
+            TryCopyOptionalMedia(src, dest, songName, fileName, logger);
         }
         else if (File.Exists(dest))
         {
             if (TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
                 logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
+        }
+    }
+
+    private static void TryCopyOptionalMedia(string src, string dest, string songName, string fileName, MelonLogger.Instance logger)
+    {
+        try
+        {
+            ChartConversion.CopyIfChanged(src, dest);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            logger.Warning($"'{songName}': could not copy optional '{fileName}' ({ex.Message}) - continuing.");
         }
     }
 
@@ -368,16 +426,8 @@ public static class HwaSongLoader
 
     private static bool TryDeleteFile(string path, string songName, string description, MelonLogger.Instance logger)
     {
-        try
-        {
-            ChartConversion.ClearReadOnly(path);
-            File.Delete(path);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            logger.Warning($"'{songName}': could not remove {description} ({ex.Message}) - continuing.");
-            return false;
-        }
+        return HwaCacheStore.TryDelete(
+            path,
+            (_, ex) => logger.Warning($"'{songName}': could not remove {description} ({ex.Message}) - continuing."));
     }
 }
