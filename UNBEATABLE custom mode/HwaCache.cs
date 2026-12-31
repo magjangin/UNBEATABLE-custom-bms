@@ -257,15 +257,7 @@ public static class HwaCacheStore
         }
         catch
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ChartConversion.ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            UnbeatableExporter.TryDeleteTempFile(tmpPath);
             throw;
         }
         UnbeatableExporter.ReplaceFileAtomically(tmpPath, cachePath);

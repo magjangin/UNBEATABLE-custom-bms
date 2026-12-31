@@ -621,15 +621,7 @@ public static class ChartConversion
         }
         catch
         {
-            if (File.Exists(tmpPath))
-            {
-                try
-                {
-                    ClearReadOnly(tmpPath);
-                    File.Delete(tmpPath);
-                }
-                catch { /* best-effort cleanup */ }
-            }
+            UnbeatableExporter.TryDeleteTempFile(tmpPath);
             throw;
         }
 
