@@ -127,19 +127,7 @@ public static class BmsParser
 
         if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
         {
-            if (line.Length > 4 && char.IsWhiteSpace(line[4]))
-            {
-                if (TryParsePositive(TrimSlice(line, 5), out var initVal))
-                    chart.InitialBpm = initVal;
-            }
-            else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
-            {
-                if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
-                {
-                    maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
-                    chart.BpmDefs[bpmId] = extVal;
-                }
-            }
+            ParseBpmDirective(line, chart, ref maxBpmIdLength);
             return;
         }
 
@@ -161,6 +149,23 @@ public static class BmsParser
             chart.Genre = genre;
         else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
             chart.StageFile = stageFile;
+    }
+
+    private static void ParseBpmDirective(string line, BmsChart chart, ref int maxBpmIdLength)
+    {
+        if (line.Length > 4 && char.IsWhiteSpace(line[4]))
+        {
+            if (TryParsePositive(TrimSlice(line, 5), out var initVal))
+                chart.InitialBpm = initVal;
+            return;
+        }
+
+        if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue) &&
+            IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
+        {
+            maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
+            chart.BpmDefs[bpmId] = extVal;
+        }
     }
 
     /// <summary>
