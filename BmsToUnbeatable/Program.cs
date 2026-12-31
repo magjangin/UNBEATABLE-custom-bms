@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using BmsToUnbeatable;
 using UnbeatableCustomMode;
@@ -28,7 +29,7 @@ try
     var chart = BmsParser.Parse(options.BmsPath);
     if (chart.BranchNote != null)
         Console.WriteLine($"  note: {chart.BranchNote}");
-    Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm}");
+    Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm.ToString(CultureInfo.InvariantCulture)}");
 
     string creator = string.IsNullOrWhiteSpace(options.Creator)
         ? (string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist)

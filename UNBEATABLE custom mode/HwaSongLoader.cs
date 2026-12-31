@@ -341,7 +341,12 @@ public static class HwaSongLoader
         string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
         UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
 
-        int realTurns = channel18Events.Count(e => e.IsRealTurn);
+        int realTurns = 0;
+        for (int i = 0; i < channel18Events.Count; i++)
+        {
+            if (channel18Events[i].IsRealTurn)
+                realTurns++;
+        }
         int centerFlourishes = channel18Events.Count - realTurns;
         logger.Msg($"Converted '{songName}' [{difficulty}] from '{bmsName}' ({notes.Count} notes, {realTurns} real turns, {centerFlourishes} center-camera flourishes, {chart.MaxMeasure + 1} measures) -> {outDir}");
         return chart;

@@ -89,7 +89,7 @@ public static class BmsParser
 
         int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
         string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
-        string data = line.Substring(7).Trim();
+        string data = TrimSlice(line, 7);
         chart.AddChannelData(measure, channel, data);
         return true;
     }
@@ -310,7 +310,7 @@ public static class BmsParser
             return false;
 
         id = line.Substring(prefixLen, i - prefixLen);
-        value = line.Substring(valStart).Trim();
+        value = TrimSlice(line, valStart);
         return value.Length > 0;
     }
 
@@ -330,8 +330,16 @@ public static class BmsParser
         if (!char.IsWhiteSpace(line[len]))
             return false;
 
-        value = line.Substring(len + 1).Trim();
+        value = TrimSlice(line, len + 1);
         return true;
+    }
+
+    private static string TrimSlice(string s, int start)
+    {
+        int end = s.Length;
+        while (start < end && char.IsWhiteSpace(s[start])) start++;
+        while (end > start && char.IsWhiteSpace(s[end - 1])) end--;
+        return start == end ? string.Empty : (start == 0 && end == s.Length ? s : s.Substring(start, end - start));
     }
 
     private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
