@@ -63,70 +63,88 @@ public static class BmsParser
             var line = rawLine.Trim();
             if (line.Length < 2 || line[0] != '#') continue;
 
-            // Hot path: measure data line "#dddcc:data" (90%+ of a typical BMS file)
-            if (line.Length >= 7 && line[6] == ':' &&
-                IsAsciiDigit(line[1]) && IsAsciiDigit(line[2]) && IsAsciiDigit(line[3]) &&
-                IsAsciiDigit(line[4]) && IsAsciiDigit(line[5]))
-            {
-                int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
-                string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
-                string data = line.Substring(7).Trim();
-                chart.AddChannelData(measure, channel, data);
+            if (TryParseMeasureLine(line, chart))
                 continue;
-            }
 
-            if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
-            {
-                if (!IsObjectId(wavId, WavCommandNames))
-                    continue;
-
-                maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
-                chart.WavDefs[wavId] = wavValue;
-                continue;
-            }
-
-            if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
-            {
-                if (line.Length > 4 && char.IsWhiteSpace(line[4]))
-                {
-                    if (TryParsePositive(line.Substring(5), out var initVal))
-                        chart.InitialBpm = initVal;
-                }
-                else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
-                {
-                    if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
-                    {
-                        maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
-                        chart.BpmDefs[bpmId] = extVal;
-                    }
-                }
-                continue;
-            }
-
-            if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
-            {
-                if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
-                {
-                    maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
-                    chart.StopDefs[stopId] = stopVal;
-                }
-                continue;
-            }
-
-            if (TryParseHeaderDirective(line, "#TITLE", out string title))
-                chart.Title = title;
-            else if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
-                chart.Artist = artist;
-            else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
-                chart.Genre = genre;
-            else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
-                chart.StageFile = stageFile;
+            ParseDirectiveLine(line, chart, ref maxWavIdLength, ref maxBpmIdLength, ref maxStopIdLength);
         }
 
         chart.CellWidth = maxWavIdLength;
         chart.BpmCellWidth = maxBpmIdLength;
         chart.StopCellWidth = maxStopIdLength;
         return chart;
+    }
+
+    // Hot path: measure data line "#dddcc:data" (90%+ of a typical BMS file)
+    private static bool TryParseMeasureLine(string line, BmsChart chart)
+    {
+        if (line.Length < 7 || line[6] != ':' ||
+            !IsAsciiDigit(line[1]) || !IsAsciiDigit(line[2]) || !IsAsciiDigit(line[3]) ||
+            !IsAsciiDigit(line[4]) || !IsAsciiDigit(line[5]))
+        {
+            return false;
+        }
+
+        int measure = (line[1] - '0') * 100 + (line[2] - '0') * 10 + (line[3] - '0');
+        string channel = NumericChannels[(line[4] - '0') * 10 + (line[5] - '0')];
+        string data = line.Substring(7).Trim();
+        chart.AddChannelData(measure, channel, data);
+        return true;
+    }
+
+    private static void ParseDirectiveLine(
+        string line,
+        BmsChart chart,
+        ref int maxWavIdLength,
+        ref int maxBpmIdLength,
+        ref int maxStopIdLength)
+    {
+        if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
+        {
+            if (!IsObjectId(wavId, WavCommandNames))
+                return;
+
+            maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
+            chart.WavDefs[wavId] = wavValue;
+            return;
+        }
+
+        if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
+        {
+            if (line.Length > 4 && char.IsWhiteSpace(line[4]))
+            {
+                if (TryParsePositive(line.Substring(5), out var initVal))
+                    chart.InitialBpm = initVal;
+            }
+            else if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue))
+            {
+                if (IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
+                {
+                    maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
+                    chart.BpmDefs[bpmId] = extVal;
+                }
+            }
+            return;
+        }
+
+        if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
+        {
+            if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
+            {
+                maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
+                chart.StopDefs[stopId] = stopVal;
+            }
+            return;
+        }
+
+        if (TryParseHeaderDirective(line, "#TITLE", out string title))
+            chart.Title = title;
+        else if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
+            chart.Artist = artist;
+        else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
+            chart.Genre = genre;
+        else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
+            chart.StageFile = stageFile;
     }
 
     /// <summary>

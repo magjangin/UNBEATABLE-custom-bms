@@ -289,6 +289,21 @@ public static class ChartConversion
         string songName,
         Action<string> logWarning = null)
     {
+        var raw = CollectRawHits(chart, timing, songName, logWarning);
+        raw.Sort(static (a, b) =>
+        {
+            int cmp = a.TimeMs.CompareTo(b.TimeMs);
+            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
+        });
+        return PairAndResolveNotes(raw, songName, logWarning);
+    }
+
+    private static List<RawHit> CollectRawHits(
+        BmsChart chart,
+        BmsTiming timing,
+        string songName,
+        Action<string> logWarning)
+    {
         var raw = new List<RawHit>();
         int seq = 0;
         int lastMeasure = chart.MaxMeasure;
@@ -325,13 +340,14 @@ public static class ChartConversion
                 }
             }
         }
+        return raw;
+    }
 
-        raw.Sort((a, b) =>
-        {
-            int cmp = a.TimeMs.CompareTo(b.TimeMs);
-            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
-        });
-
+    private static List<OutNote> PairAndResolveNotes(
+        List<RawHit> raw,
+        string songName,
+        Action<string> logWarning)
+    {
         var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
         var outNotes = new List<(OutNote Note, int Seq)>(raw.Count);
         int outSeq = 0;
@@ -347,31 +363,7 @@ public static class ChartConversion
 
             if (enc.IsHold)
             {
-                var key = (hit.Side, hit.Height, hit.BaseType);
-                if (pendingStart.TryGetValue(key, out var start))
-                {
-                    if (hit.TimeMs <= start.TimeMs)
-                    {
-                        logWarning?.Invoke($"'{songName}': ignoring '{hit.BaseType}' hit at {hit.TimeMs:F0}ms because it is not after pending start at {start.TimeMs:F0}ms (Side={hit.Side},Height={hit.Height}).");
-                        continue;
-                    }
-
-                    outNotes.Add((new OutNote
-                    {
-                        TimeMs = start.TimeMs,
-                        HeightIndex = start.Height,
-                        SideIndex = start.Side,
-                        IsHoldType = true,
-                        HitSound = enc.HitSound,
-                        IsBrawl = false,
-                        EndTimeMs = hit.TimeMs
-                    }, outSeq++));
-                    pendingStart.Remove(key);
-                }
-                else
-                {
-                    pendingStart[key] = hit;
-                }
+                TryPairHoldNote(hit, enc.HitSound, pendingStart, outNotes, ref outSeq, songName, logWarning);
                 continue;
             }
 
@@ -392,7 +384,7 @@ public static class ChartConversion
             logWarning?.Invoke($"'{songName}': unmatched '{kvp.Key.BaseType}' start with no paired end at {kvp.Value.TimeMs:F0}ms (Side={kvp.Key.Side},Height={kvp.Key.Height}) - dropped.");
         }
 
-        outNotes.Sort((a, b) =>
+        outNotes.Sort(static (a, b) =>
         {
             int cmp = a.Note.TimeMs.CompareTo(b.Note.TimeMs);
             return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
@@ -402,6 +394,41 @@ public static class ChartConversion
         for (int i = 0; i < outNotes.Count; i++)
             result.Add(outNotes[i].Note);
         return result;
+    }
+
+    private static void TryPairHoldNote(
+        RawHit hit,
+        int hitSound,
+        Dictionary<(int Side, int Height, string BaseType), RawHit> pendingStart,
+        List<(OutNote Note, int Seq)> outNotes,
+        ref int outSeq,
+        string songName,
+        Action<string> logWarning)
+    {
+        var key = (hit.Side, hit.Height, hit.BaseType);
+        if (!pendingStart.TryGetValue(key, out var start))
+        {
+            pendingStart[key] = hit;
+            return;
+        }
+
+        if (hit.TimeMs <= start.TimeMs)
+        {
+            logWarning?.Invoke($"'{songName}': ignoring '{hit.BaseType}' hit at {hit.TimeMs:F0}ms because it is not after pending start at {start.TimeMs:F0}ms (Side={hit.Side},Height={hit.Height}).");
+            return;
+        }
+
+        outNotes.Add((new OutNote
+        {
+            TimeMs = start.TimeMs,
+            HeightIndex = start.Height,
+            SideIndex = start.Side,
+            IsHoldType = true,
+            HitSound = hitSound,
+            IsBrawl = false,
+            EndTimeMs = hit.TimeMs
+        }, outSeq++));
+        pendingStart.Remove(key);
     }
 
     /// <summary>
