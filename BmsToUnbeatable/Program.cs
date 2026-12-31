@@ -16,11 +16,14 @@ string outRoot = string.IsNullOrWhiteSpace(options.OutRoot)
         "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs")
     : options.OutRoot;
 
-string songFolder = Path.Combine(outRoot, options.SongFolderName);
-string audioFileName = Path.GetFileName(options.AudioPath);
+string songFolder;
+string audioFileName;
 
 try
 {
+    songFolder = Path.Combine(outRoot, options.SongFolderName);
+    audioFileName = Path.GetFileName(options.AudioPath);
+
     Console.WriteLine($"Parsing {options.BmsPath} ...");
     var chart = BmsParser.Parse(options.BmsPath);
     if (chart.BranchNote != null)

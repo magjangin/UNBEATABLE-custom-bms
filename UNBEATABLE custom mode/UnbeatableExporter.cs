@@ -38,9 +38,16 @@ public static class UnbeatableExporter
         string difficultyName,
         string creator)
     {
+        if (chart == null) throw new ArgumentNullException(nameof(chart));
+        if (timing == null) throw new ArgumentNullException(nameof(timing));
+        if (string.IsNullOrWhiteSpace(songFolder)) throw new ArgumentException("Song folder path cannot be empty.", nameof(songFolder));
+        if (string.IsNullOrWhiteSpace(difficultyName)) throw new ArgumentException("Difficulty name cannot be empty.", nameof(difficultyName));
+
         Directory.CreateDirectory(songFolder);
 
-        int estimatedCapacity = Math.Max(512, (notes.Count + channel18Events.Count) * 32 + 512);
+        int noteCount = notes?.Count ?? 0;
+        int flipCount = channel18Events?.Count ?? 0;
+        int estimatedCapacity = Math.Max(512, (noteCount + flipCount) * 32 + 512);
         var sb = new StringBuilder(estimatedCapacity);
         WriteHeader(sb, chart, songFolder, audioFileNameInFolder, difficultyName, creator);
         WriteTimingPoints(sb, timing);
@@ -104,11 +111,19 @@ public static class UnbeatableExporter
     private static List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)> BuildTimeline(
         List<OutNote> notes, List<(double TimeMs, bool IsRealTurn)> channel18Events)
     {
-        var timeline = new List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)>(notes.Count + channel18Events.Count);
-        foreach (var note in notes)
-            timeline.Add((note.TimeMs, HitKind.Note, timeline.Count, note));
-        foreach (var (timeMs, isRealTurn) in channel18Events)
-            timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
+        int noteCount = notes?.Count ?? 0;
+        int flipCount = channel18Events?.Count ?? 0;
+        var timeline = new List<(double TimeMs, HitKind Kind, int Seq, OutNote Note)>(noteCount + flipCount);
+        if (notes != null)
+        {
+            foreach (var note in notes)
+                timeline.Add((note.TimeMs, HitKind.Note, timeline.Count, note));
+        }
+        if (channel18Events != null)
+        {
+            foreach (var (timeMs, isRealTurn) in channel18Events)
+                timeline.Add((timeMs, isRealTurn ? HitKind.RealTurn : HitKind.CenterCamera, timeline.Count, default));
+        }
 
         timeline.Sort((a, b) =>
         {

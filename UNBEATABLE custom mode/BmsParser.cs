@@ -27,10 +27,12 @@ public static class BmsParser
     /// 곡 파일(채보·이미지·info.txt)을 읽습니다. File.ReadAllBytes는 쓰기 공유를 허용하지 않아, 편집기나 변환기가 파일을 열어 둔 동안
     /// 곡을 고르면 "다른 프로세스에서 사용 중"으로 실패했습니다.
     /// </summary>
+    private const int MaxInitialReadBufferBytes = 1024 * 1024;
+
     private static byte[] ReadAllBytesShared(string path)
     {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var buffer = new MemoryStream((int)Math.Min(stream.Length, int.MaxValue)))
+        using (var buffer = new MemoryStream((int)Math.Min(Math.Max(0L, stream.Length), MaxInitialReadBufferBytes)))
         {
             stream.CopyTo(buffer);
             return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();

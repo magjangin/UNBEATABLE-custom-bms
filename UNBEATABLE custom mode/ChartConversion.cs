@@ -146,6 +146,12 @@ public static class ChartConversion
     /// </summary>
     public static string ResolveDifficulty(string bmsPath, string songName, Action<string> logWarning = null)
     {
+        if (string.IsNullOrWhiteSpace(bmsPath))
+        {
+            logWarning?.Invoke($"'{songName}': empty BMS path - defaulting to {FallbackDifficulty}.");
+            return FallbackDifficulty;
+        }
+
         string bmsName = Path.GetFileName(bmsPath);
         string stem = Path.GetFileNameWithoutExtension(bmsPath);
 
@@ -216,6 +222,7 @@ public static class ChartConversion
         Action<string> logWarning = null)
     {
         var events = new List<(double TimeMs, bool IsRealTurn)>();
+        if (chart == null || timing == null) return events;
         int lastMeasure = chart.MaxMeasure;
         for (int measure = 0; measure <= lastMeasure; measure++)
         {
@@ -284,6 +291,7 @@ public static class ChartConversion
         string songName,
         Action<string> logWarning = null)
     {
+        if (chart == null || timing == null) return new List<OutNote>();
         var raw = CollectRawHits(chart, timing, songName, logWarning);
         raw.Sort(static (a, b) =>
         {

@@ -32,6 +32,8 @@ public static class HwaSongLoader
 
     public static void ConvertAll(MelonLogger.Instance logger, bool pruneOrphanedSongs = true)
     {
+        if (logger == null) return;
+
         string gameRoot = MelonEnvironment.GameRootDirectory;
         string persistentData = Application.persistentDataPath;
         if (string.IsNullOrWhiteSpace(gameRoot) || string.IsNullOrWhiteSpace(persistentData))
@@ -170,7 +172,7 @@ public static class HwaSongLoader
         // copied (tens of MB) audio file that nothing would ever remove.
         string outDir = Path.Combine(customSongsRoot, songName);
         string audioFileName = Path.GetFileName(audioPath);
-        string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : new string[0];
+        string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : Array.Empty<string>();
 
         var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion, msg => logger.Warning($"'{songName}': {msg}"));
         var charts = new SongCharts();
@@ -355,7 +357,7 @@ public static class HwaSongLoader
             ? null
             : ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
-            ChartConversion.CopyIfChanged(stageCover, Path.Combine(outDir, "cover.png"));
+            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, "cover.png"), songName, "cover.png", logger);
         else
             SyncOptionalMedia(songDir, outDir, "cover.png", songName, logger);
     }
@@ -366,12 +368,24 @@ public static class HwaSongLoader
         string dest = Path.Combine(outDir, fileName);
         if (File.Exists(src))
         {
-            ChartConversion.CopyIfChanged(src, dest);
+            TryCopyOptionalMedia(src, dest, songName, fileName, logger);
         }
         else if (File.Exists(dest))
         {
             if (TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
                 logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
+        }
+    }
+
+    private static void TryCopyOptionalMedia(string src, string dest, string songName, string fileName, MelonLogger.Instance logger)
+    {
+        try
+        {
+            ChartConversion.CopyIfChanged(src, dest);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            logger.Warning($"'{songName}': could not copy optional '{fileName}' ({ex.Message}) - continuing.");
         }
     }
 
