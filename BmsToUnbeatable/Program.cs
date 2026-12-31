@@ -11,79 +11,91 @@ if (!TryParseArguments(args, out var options, out int earlyExitCode))
 if (!ValidateInputs(options, out string difficulty))
     return 1;
 
-string outRoot;
-if (options.OutRoot != null)
+if (!TryResolveOutputRoot(options.OutRoot, out string outRoot))
+    return 1;
+
+return RunConversion(options, outRoot, difficulty);
+
+static bool TryResolveOutputRoot(string requestedOutRoot, out string outRoot)
 {
-    if (string.IsNullOrWhiteSpace(options.OutRoot))
+    if (requestedOutRoot != null)
     {
-        Console.Error.WriteLine("Invalid --out value: path cannot be empty.");
-        return 1;
+        if (string.IsNullOrWhiteSpace(requestedOutRoot))
+        {
+            Console.Error.WriteLine("Invalid --out value: path cannot be empty.");
+            outRoot = null;
+            return false;
+        }
+        outRoot = requestedOutRoot;
+        return true;
     }
-    outRoot = options.OutRoot;
-}
-else
-{
+
     string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     if (string.IsNullOrWhiteSpace(userProfile))
     {
         Console.Error.WriteLine("Cannot determine user profile directory; specify --out <CustomSongsRoot>.");
-        return 1;
+        outRoot = null;
+        return false;
     }
     outRoot = Path.Combine(userProfile, "AppData", "LocalLow", "D-CELL GAMES", "UNBEATABLE", "CustomSongs");
+    return true;
 }
 
-string songFolder;
-string audioFileName;
-
-try
+static int RunConversion(CliOptions options, string outRoot, string difficulty)
 {
-    songFolder = Path.Combine(outRoot, options.SongFolderName);
-    audioFileName = Path.GetFileName(options.AudioPath);
+    string songFolder;
+    string audioFileName;
 
-    Console.WriteLine($"Parsing {options.BmsPath} ...");
-    var chart = BmsParser.Parse(options.BmsPath);
-    if (chart.BranchNote != null)
-        Console.WriteLine($"  note: {chart.BranchNote}");
-    Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm.ToString(CultureInfo.InvariantCulture)}");
-
-    string creator = string.IsNullOrWhiteSpace(options.Creator)
-        ? (string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist)
-        : options.Creator;
-
-    var timing = new BmsTiming(chart);
-
-    var notes = ChartConversion.BuildNotes(chart, timing, options.SongFolderName, LogWarn);
-    if (notes.Count == 0)
+    try
     {
-        Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
+        songFolder = Path.Combine(outRoot, options.SongFolderName);
+        audioFileName = Path.GetFileName(options.AudioPath);
+
+        Console.WriteLine($"Parsing {options.BmsPath} ...");
+        var chart = BmsParser.Parse(options.BmsPath);
+        if (chart.BranchNote != null)
+            Console.WriteLine($"  note: {chart.BranchNote}");
+        Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm.ToString(CultureInfo.InvariantCulture)}");
+
+        string creator = string.IsNullOrWhiteSpace(options.Creator)
+            ? (string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist)
+            : options.Creator;
+
+        var timing = new BmsTiming(chart);
+
+        var notes = ChartConversion.BuildNotes(chart, timing, options.SongFolderName, LogWarn);
+        if (notes.Count == 0)
+        {
+            Console.Error.WriteLine($"No notes converted (cell width detected: {chart.CellWidth}) - check channels 11/12/16 (Right) or 13/14/15 (Left) with #WAVxxx note types.");
+            return 1;
+        }
+
+        var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, options.SongFolderName, LogWarn);
+
+        Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
+
+        Directory.CreateDirectory(songFolder);
+
+        string audioDest = Path.Combine(songFolder, audioFileName);
+        ChartConversion.CopyIfChanged(options.AudioPath, audioDest);
+
+        UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
+    }
+    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+    {
+        // Locked/unreadable chart, unwritable --out, or a path the OS rejects: one clear line, not a stack trace.
+        Console.Error.WriteLine($"Conversion failed: {ex.Message}");
         return 1;
     }
 
-    var channel18Events = ChartConversion.CollectChannel18Events(chart, timing, options.SongFolderName, LogWarn);
-
-    Console.WriteLine($"  Converted {notes.Count} notes across {chart.MaxMeasure + 1} measures (difficulty: {difficulty}).");
-
-    Directory.CreateDirectory(songFolder);
-
-    string audioDest = Path.Combine(songFolder, audioFileName);
-    ChartConversion.CopyIfChanged(options.AudioPath, audioDest);
-
-    UnbeatableExporter.Export(chart, timing, notes, channel18Events, songFolder, audioFileName, difficulty, creator);
+    Console.WriteLine();
+    Console.WriteLine($"Done -> {songFolder}");
+    Console.WriteLine($"  {difficulty}.txt + {audioFileName}");
+    Console.WriteLine();
+    Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
+    Console.WriteLine("(or install the MelonLoader mod, which enables CustomSongs automatically).");
+    return 0;
 }
-catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
-{
-    // Locked/unreadable chart, unwritable --out, or a path the OS rejects: one clear line, not a stack trace.
-    Console.Error.WriteLine($"Conversion failed: {ex.Message}");
-    return 1;
-}
-
-Console.WriteLine();
-Console.WriteLine($"Done -> {songFolder}");
-Console.WriteLine($"  {difficulty}.txt + {audioFileName}");
-Console.WriteLine();
-Console.WriteLine("To make the game load it: add the Steam launch option \"-customsongs\" to UNBEATABLE");
-Console.WriteLine("(or install the MelonLoader mod, which enables CustomSongs automatically).");
-return 0;
 
 static void LogWarn(string msg) => Console.Error.WriteLine($"  [warn] {msg}");
 
