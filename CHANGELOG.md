@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.5.11] - 2026-12-31
 
 ### Changed
 - **리팩토링 및 중복 제거 (1~3회차):**
