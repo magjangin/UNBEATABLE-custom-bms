@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2027-01-01
+
+플레이 동작은 그대로입니다.
+
+### 리팩토링
+- `BmsParser.DecodeRaw`의 BOM 판별을 `ByteOrderMarks` 표로, `IsValidUtf8`의 글자 길이 계산을 `Utf8TrailLength`로, `Main.ResolveGameType`을 `IsGameAssembly`·`GetLoadableTypes`로 나눴습니다.
+
+### 확인
+- 무작위 바이트·채보 64,000건을 이전 버전과 견줘 결과가 같습니다. 시험 188개 통과.
+
 ## [0.6.0] - 2026-12-31
 
 ### 리팩토링
