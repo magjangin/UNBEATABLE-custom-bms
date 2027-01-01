@@ -21,6 +21,7 @@ UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.6.1`, `net472`), 독립 C
 - **솔루션:** `UNBEATABLE custom mode.slnx`
 - **단위 테스트 (`net8.0` xUnit):**
   `dotnet test "UNBEATABLE.Tests\UNBEATABLE.Tests.csproj" -c Release`
+- **GitHub Actions:** `.github/workflows/unit-tests.yml`이 올릴 때마다 단위 테스트와 CLI 빌드(`-warnaserror`)를 돌린다. 모드 DLL은 게임 DLL이 필요해 CI에서 빌드하지 않는다.
 - **CLI 빌드 (`net10.0`):**
   `dotnet build "BmsToUnbeatable\BmsToUnbeatable.csproj" -c Release`
 - **MelonLoader 모드 빌드 (`net472`):**
