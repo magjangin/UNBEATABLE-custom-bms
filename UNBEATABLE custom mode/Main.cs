@@ -102,9 +102,6 @@ public class UnbeatableModEntry : MelonMod
     /// </summary>
     internal static Type ResolveGameType(string fullName, string simpleName)
     {
-        if (string.IsNullOrWhiteSpace(fullName) && string.IsNullOrWhiteSpace(simpleName))
-            return null;
-
         if (!string.IsNullOrWhiteSpace(fullName))
         {
             try
@@ -123,37 +120,8 @@ public class UnbeatableModEntry : MelonMod
 
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (assembly == null || assembly.IsDynamic) continue;
-
-            string assemblyName;
-            try
-            {
-                assemblyName = assembly.GetName().Name;
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            if (!string.Equals(assemblyName, GameAssemblyName, StringComparison.Ordinal)) continue;
-
-            Type[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                types = ex.Types;
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            if (types == null) continue;
-
-            foreach (Type candidate in types)
+            if (!IsGameAssembly(assembly)) continue;
+            foreach (Type candidate in GetLoadableTypes(assembly))
             {
                 if (candidate != null && string.Equals(candidate.Name, simpleName, StringComparison.Ordinal))
                     return candidate;
@@ -161,6 +129,36 @@ public class UnbeatableModEntry : MelonMod
         }
 
         return null;
+    }
+
+    private static bool IsGameAssembly(Assembly assembly)
+    {
+        if (assembly == null || assembly.IsDynamic) return false;
+        try
+        {
+            return string.Equals(assembly.GetName().Name, GameAssemblyName, StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Types that did load; entries can be null when some of the assembly failed to load.</summary>
+    private static Type[] GetLoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            return ex.Types ?? Type.EmptyTypes;
+        }
+        catch (Exception)
+        {
+            return Type.EmptyTypes;
+        }
     }
 
     internal static bool IsWritableBoolField(FieldInfo field, bool? requireStatic = null) =>

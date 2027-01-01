@@ -207,30 +207,10 @@ public static class BmsParser
     {
         if (bytes == null || bytes.Length == 0) return string.Empty;
 
-        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        foreach (var (bom, encoding) in ByteOrderMarks)
         {
-            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        }
-
-        // Check 4-byte UTF-32 BOMs before 2-byte UTF-16 BOMs because UTF-32 LE starts with FF FE 00 00.
-        if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00)
-        {
-            return Encoding.UTF32.GetString(bytes, 4, bytes.Length - 4);
-        }
-
-        if (bytes.Length >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF)
-        {
-            return Utf32BigEndian.GetString(bytes, 4, bytes.Length - 4);
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-        {
-            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-        {
-            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            if (StartsWith(bytes, bom))
+                return encoding.GetString(bytes, bom.Length, bytes.Length - bom.Length);
         }
 
         // Validate first instead of letting a throwing UTF8Encoding reject the bytes: every Shift-JIS
@@ -239,6 +219,24 @@ public static class BmsParser
             return Encoding.UTF8.GetString(bytes);
 
         return LegacyTextDecoder.Decode(bytes, preferJapanese: true) ?? Encoding.UTF8.GetString(bytes);
+    }
+
+    // Order matters: the 4-byte UTF-32 marks come before the 2-byte UTF-16 ones because UTF-32 LE starts with FF FE 00 00.
+    private static readonly (byte[] Bom, Encoding Encoding)[] ByteOrderMarks =
+    {
+        (new byte[] { 0xEF, 0xBB, 0xBF }, Encoding.UTF8),
+        (new byte[] { 0xFF, 0xFE, 0x00, 0x00 }, Encoding.UTF32),
+        (new byte[] { 0x00, 0x00, 0xFE, 0xFF }, Utf32BigEndian),
+        (new byte[] { 0xFF, 0xFE }, Encoding.Unicode),
+        (new byte[] { 0xFE, 0xFF }, Encoding.BigEndianUnicode),
+    };
+
+    private static bool StartsWith(byte[] bytes, byte[] prefix)
+    {
+        if (bytes.Length < prefix.Length) return false;
+        for (int i = 0; i < prefix.Length; i++)
+            if (bytes[i] != prefix[i]) return false;
+        return true;
     }
 
     /// <summary>
@@ -260,17 +258,8 @@ public static class BmsParser
                 continue;
             }
 
-            int trail;
-            byte firstMin = 0x80, firstMax = 0xBF; // allowed range of the first continuation byte
-            if (b >= 0xC2 && b <= 0xDF) trail = 1;
-            else if (b == 0xE0) { trail = 2; firstMin = 0xA0; }
-            else if (b == 0xED) { trail = 2; firstMax = 0x9F; }
-            else if (b >= 0xE1 && b <= 0xEF) trail = 2;
-            else if (b == 0xF0) { trail = 3; firstMin = 0x90; }
-            else if (b == 0xF4) { trail = 3; firstMax = 0x8F; }
-            else if (b >= 0xF1 && b <= 0xF3) trail = 3;
-            else return false; // 0x80-0xC1 (stray continuation / overlong lead) or 0xF5-0xFF
-
+            int trail = Utf8TrailLength(b, out byte firstMin, out byte firstMax);
+            if (trail == 0) return false;
             if (i + trail >= n) return false;
 
             byte first = bytes[i + 1];
@@ -285,6 +274,18 @@ public static class BmsParser
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Continuation bytes that follow <paramref name="lead"/> and the allowed range of the first one; 0 for a byte
+    /// that cannot start a sequence (0x80-0xC1: stray continuation / overlong lead, 0xF5-0xFF: above U+10FFFF).
+    /// </summary>
+    private static int Utf8TrailLength(byte lead, out byte firstMin, out byte firstMax)
+    {
+        firstMin = lead == 0xE0 ? (byte)0xA0 : lead == 0xF0 ? (byte)0x90 : (byte)0x80;
+        firstMax = lead == 0xED ? (byte)0x9F : lead == 0xF4 ? (byte)0x8F : (byte)0xBF;
+        if (lead < 0xC2 || lead > 0xF4) return 0;
+        return lead < 0xE0 ? 1 : lead < 0xF0 ? 2 : 3;
     }
 
     /// <summary>
