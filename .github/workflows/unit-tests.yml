@@ -1,0 +1,32 @@
+# 게임 DLL 없이 도는 단위 시험(BMS 해석·UNBEATABLE 내보내기·캐시)과 CLI 변환기 빌드. 모드 본체는 게임 DLL이 있어야 빌드되므로 CI에서 빌드하지 않는다.
+name: unit-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # 모드는 윈도우에서만 돈다. 경로·파일 잠금 시험이 리눅스에서는 다르게 동작한다.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: dotnet test
+        run: dotnet test UNBEATABLE.Tests/UNBEATABLE.Tests.csproj -c Release --logger "console;verbosity=normal"
+      - name: build BmsToUnbeatable CLI
+        run: dotnet build BmsToUnbeatable/BmsToUnbeatable.csproj -c Release -nologo -warnaserror
