@@ -172,15 +172,35 @@ public static partial class ChartConversion
             dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
         }
-        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+        catch (Exception ex) when (IsInvalidPathException(ex))
         {
             return null;
         }
 
+        string firstChecked = null;
+        HashSet<string> checkedNames = null;
+        StringComparer nameComparer = PathComparison == StringComparison.OrdinalIgnoreCase
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
+
+            if (firstChecked == null)
+            {
+                firstChecked = fileName;
+            }
+            else if (string.Equals(firstChecked, fileName, PathComparison))
+            {
+                continue;
+            }
+            else
+            {
+                checkedNames ??= new HashSet<string>(nameComparer) { firstChecked };
+                if (!checkedNames.Add(fileName))
+                    continue;
+            }
 
             try
             {
@@ -189,7 +209,7 @@ public static partial class ChartConversion
                 if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
                 if (File.Exists(candidate)) return candidate;
             }
-            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            catch (Exception ex) when (IsInvalidPathException(ex))
             {
                 continue;
             }
@@ -197,6 +217,9 @@ public static partial class ChartConversion
 
         return null;
     }
+
+    private static bool IsInvalidPathException(Exception ex) =>
+        ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException;
 
     /// <summary>
     /// Returns the exported "&lt;difficulty&gt;.txt" files in <paramref name="existingOutFiles"/> that no
