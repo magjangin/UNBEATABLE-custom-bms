@@ -51,9 +51,10 @@
 - **주요 소스 파일:**
   - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `SmokeTest.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `ChartConversion.Files.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsControlFlow.cs`, `BmsParser.cs`, `LegacyTextDecoder.cs`, `BmsTiming.cs`, `Polyfills.cs`
   - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsControlFlow`, `BmsParser`, `LegacyTextDecoder`, `BmsTiming`, `UnbeatableExporter`, `ChartConversion`, `ChartConversion.Files` 링크)
-  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.*.cs`(파서·박자·내보내기·곡 폴더·캐시·전체 흐름), `TestModuleInit.cs` (188개 테스트)
+  - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.*.cs`(파서·박자·내보내기·곡 폴더·캐시·전체 흐름), `TestModuleInit.cs` (207개 테스트)
+  - **스모크 도구 (`tools\smoke\`):** `run.py`(설정 토글·로그 대기), `test_run.py`(Python `unittest` 5개 테스트, 게임 미실행)
 - **게임이 커스텀 차트를 읽는 규칙 (`ilspycmd` 실측, 풀코스 4회차):** `ArcadeSongDatabase.LoadCustoms()`는 `CustomSongs`의 하위 폴더마다 `cover.png`·`video.mp4`·`video.webm`(둘 다 있으면 `webm`)과 `*.txt`를 읽고, 첫 `.txt`로 `BeatmapIndex.Song.CreateCustomSong`(곡 이름 `CUSTOM_<폴더명>`, 음원은 첫 `.txt`의 `AudioFilename`)을 만든 뒤 `.txt`마다 `AddBeatmapToCustomSong(beatmap, filePath, fileName)`을 부른다. 이 메서드는 **파일 이름**(소문자)에 들어 있는 `BeatmapIndex.difficulties` 첫 항목을 난이도로 쓰며, 없으면 `"Invalid difficulty"`, 같은 난이도가 이미 있으면 `"Duplicate difficulty"`를 던지고 `LoadCustoms()`가 삼킨다. `.txt` 안의 `Version:`은 난이도에 쓰이지 않는다. 그래서 모드는 항상 `<SelectableDifficulties 중 하나>.txt`로 내보내고, CLI는 목록 밖 `--difficulty`에 "다른 난이도로 붙거나 조용히 빠진다"고 경고한다.
 - **MelonPreferences (`Main.cs`, 카테고리 `UNBEATABLE_Custom_Mode`):** `UnlockAll`(기본 `true`), `PruneOrphanedSongs`(기본 `true`, 풀코스 3회차), `SmokeTest`(기본 `false`, `v0.7.0`)
 - **무인 점검 (`SmokeTest.cs`, `v0.7.0`):** `OnInitializeMelon`이 설정을 보고 `SmokeTest.Begin`을 부르고, `OnLateUpdate`가 매 프레임 `Tick`을 부른다(꺼져 있으면 bool 하나만 읽는다). 단계는 20초 대기 → 아케이드 메뉴 → 곡 목록 → `LoadCustomArcadeLevel` → 12초 관찰 → 판정 → 메뉴로 복귀다. 게임 타입은 불변 규칙 8대로 리플렉션으로만 부르며, 이름이 바뀌면 그 이름을 적은 `FAIL`이 남는다.
-  - 소리는 `OnLateUpdate`에서 매 프레임 0으로 둔다. 게임이 매 프레임 음량을 되돌리기 때문이다.
+  - 소리는 `OnLateUpdate`에서 매 프레임 0으로 둔다. 게임이 매 프레임 음량을 되돌리기 때문이다. (`setVolume` `MethodInfo`와 인자 배열·`JeffBezosController` 타입은 캐싱해 프레임당 할당·리플렉션 탐색을 피한다.)
   - 판정 뒤에는 결과 화면의 "뒤로"와 같은 `LoadLevel(arcadeMenuScene)`으로 나간다. 그대로 두면 곡이 끝나 점수가 저장된다. 곡을 연 다음에 실패해도 같은 길로 나간다.
