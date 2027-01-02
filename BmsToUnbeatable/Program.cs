@@ -209,28 +209,29 @@ static bool TryResolveDifficulty(CliOptions options, out string difficulty)
         difficulty = null;
         return false;
     }
-    if (options.DifficultyArg.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase))
+    string trimmedDiff = options.DifficultyArg.Trim();
+    if (trimmedDiff.Equals("auto", StringComparison.OrdinalIgnoreCase))
     {
         difficulty = ChartConversion.ResolveDifficulty(options.BmsPath, options.SongFolderName, LogWarn);
         return true;
     }
-    if (ChartConversion.TryNormalizeDifficulty(options.DifficultyArg, out string normalizedDiff))
+    if (ChartConversion.TryNormalizeDifficulty(trimmedDiff, out string normalizedDiff))
     {
         difficulty = normalizedDiff;
         return true;
     }
-    if (ChartConversion.IsValidSongFolderName(options.DifficultyArg))
+    if (ChartConversion.IsValidSongFolderName(trimmedDiff))
     {
         // ArcadeSongDatabase.LoadCustoms -> Song.AddBeatmapToCustomSong files a chart under the first
         // BeatmapIndex.difficulties name its file name contains (case-insensitive) and swallows the throw
         // when it contains none, so an unlisted name is either re-labelled or silently dropped.
-        Console.Error.WriteLine($"  [warn] '{options.DifficultyArg}' is not one of {string.Join(", ", ChartConversion.SelectableDifficulties)}; exporting as-is. The game files a custom chart under the first difficulty name its file name contains (e.g. 'MyHard' loads as Hard) and silently skips it when it contains none.");
-        difficulty = options.DifficultyArg.Trim();
+        Console.Error.WriteLine($"  [warn] '{trimmedDiff}' is not one of {string.Join(", ", ChartConversion.SelectableDifficulties)}; exporting as-is. The game files a custom chart under the first difficulty name its file name contains (e.g. 'MyHard' loads as Hard) and silently skips it when it contains none.");
+        difficulty = trimmedDiff;
         return true;
     }
 
     // The difficulty becomes "<difficulty>.txt" inside the song folder, so it must be a plain file name.
-    Console.Error.WriteLine($"Invalid --difficulty value: '{options.DifficultyArg}' (must be a file name without path separators or invalid characters).");
+    Console.Error.WriteLine($"Invalid --difficulty value: '{trimmedDiff}' (must be a file name without path separators or invalid characters).");
     difficulty = null;
     return false;
 }

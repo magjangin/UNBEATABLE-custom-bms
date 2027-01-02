@@ -90,13 +90,14 @@ public static partial class ChartConversion
         if (lastMatch != null)
             return NormalizeDifficultyName(lastMatch.Value);
 
-        if (TryParseTrailingDifficultyIndex(stem, out int index))
+        if (TryParseTrailingDifficultyIndex(stem, out int index, out string overflowDigits))
         {
             if (index >= 1 && index <= SelectableDifficulties.Length)
                 return SelectableDifficulties[index - 1];
 
             string bmsName = Path.GetFileName(bmsPath);
-            logWarning?.Invoke($"'{songName}': '{bmsName}' ends in {index}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
+            string displayIndex = overflowDigits ?? index.ToString(CultureInfo.InvariantCulture);
+            logWarning?.Invoke($"'{songName}': '{bmsName}' ends in {displayIndex}, outside the 1-{SelectableDifficulties.Length} difficulty range ({string.Join(", ", SelectableDifficulties)}) - falling back to {FallbackDifficulty}.");
             return FallbackDifficulty;
         }
 
@@ -104,7 +105,7 @@ public static partial class ChartConversion
         return FallbackDifficulty;
     }
 
-    private static bool TryParseTrailingDifficultyIndex(string stem, out int index)
+    private static bool TryParseTrailingDifficultyIndex(string stem, out int index, out string overflowDigits)
     {
         int digitStart = stem.Length;
         // ASCII only: char.IsDigit also accepts full-width/other Unicode digits that int.TryParse
@@ -115,9 +116,21 @@ public static partial class ChartConversion
         }
 
         if (digitStart < stem.Length)
-            return int.TryParse(stem.Substring(digitStart), NumberStyles.Integer, CultureInfo.InvariantCulture, out index);
+        {
+            string digits = stem.Substring(digitStart);
+            if (int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
+            {
+                overflowDigits = null;
+                return true;
+            }
+
+            index = -1;
+            overflowDigits = digits;
+            return true;
+        }
 
         index = 0;
+        overflowDigits = null;
         return false;
     }
 
@@ -293,6 +306,8 @@ public static partial class ChartConversion
         var pendingStart = new Dictionary<(int Side, int Height, string BaseType), RawHit>(HoldKeyComparer.Instance);
         var outNotes = new List<(OutNote Note, int Seq)>(raw.Count);
         int outSeq = 0;
+        double lastTimeMs = double.NegativeInfinity;
+        bool needsSort = false;
 
         for (int i = 0; i < raw.Count; i++)
         {
@@ -305,7 +320,10 @@ public static partial class ChartConversion
 
             if (enc.IsHold)
             {
+                int prevCount = outNotes.Count;
                 TryPairHoldNote(hit, enc.HitSound, pendingStart, outNotes, ref outSeq, songName, logWarning);
+                if (outNotes.Count > prevCount)
+                    TrackSortOrder(outNotes[outNotes.Count - 1].Note.TimeMs, ref lastTimeMs, ref needsSort);
                 continue;
             }
 
@@ -319,6 +337,7 @@ public static partial class ChartConversion
                 IsBrawl = enc.IsBrawl,
                 EndTimeMs = null
             }, outSeq++));
+            TrackSortOrder(hit.TimeMs, ref lastTimeMs, ref needsSort);
         }
 
         foreach (var kvp in pendingStart)
@@ -329,16 +348,29 @@ public static partial class ChartConversion
                 songName, kvp.Key.BaseType, kvp.Value.TimeMs, kvp.Key.Side, kvp.Key.Height));
         }
 
-        outNotes.Sort(static (a, b) =>
+        // outSeq increases strictly with insertion order, so sorting is only needed when a completed
+        // hold was emitted with an earlier start time than a previously added note.
+        if (needsSort)
         {
-            int cmp = a.Note.TimeMs.CompareTo(b.Note.TimeMs);
-            return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
-        });
+            outNotes.Sort(static (a, b) =>
+            {
+                int cmp = a.Note.TimeMs.CompareTo(b.Note.TimeMs);
+                return cmp != 0 ? cmp : a.Seq.CompareTo(b.Seq);
+            });
+        }
 
         var result = new List<OutNote>(outNotes.Count);
         for (int i = 0; i < outNotes.Count; i++)
             result.Add(outNotes[i].Note);
         return result;
+    }
+
+    private static void TrackSortOrder(double timeMs, ref double lastTimeMs, ref bool needsSort)
+    {
+        if (timeMs < lastTimeMs)
+            needsSort = true;
+        else
+            lastTimeMs = timeMs;
     }
 
     private static void TryPairHoldNote(

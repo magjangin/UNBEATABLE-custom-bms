@@ -1,7 +1,9 @@
 """tools/smoke/run.py 의 설정 편집 로직 단위 테스트 (게임 실행 없음)."""
 import importlib.util
 import pathlib
+import subprocess
 import unittest
+from unittest import mock
 
 _RUN_PY = pathlib.Path(__file__).with_name('run.py')
 _SPEC = importlib.util.spec_from_file_location('smoke_run', _RUN_PY)
@@ -48,6 +50,51 @@ class SwitchOnTests(unittest.TestCase):
         src = '[UNBEATABLE_Custom_Mode]\nSmokeTest = false\n  SmokeTest = false\nUnlockAll = false\n'
         result = smoke_run.switch_on(src)
         self.assertEqual(result, '[UNBEATABLE_Custom_Mode]\nSmokeTest = true\nUnlockAll = false\n')
+
+
+class SmokeHelperTests(unittest.TestCase):
+    def test_filter_summary_lines_keeps_relevant_markers_and_applies_limit(self):
+        lines = [
+            'noise line 0',
+            'UNBEATABLE Custom Mode v0.7.1',
+            'HwaSongLoader: 1 folder(s) scanned',
+            'noise line 1',
+            'NullReferenceException: boom',
+            '[SmokeTest] PASS - ok',
+        ]
+        self.assertEqual(
+            smoke_run.filter_summary_lines('\n'.join(lines)),
+            [
+                'UNBEATABLE Custom Mode v0.7.1',
+                'HwaSongLoader: 1 folder(s) scanned',
+                'NullReferenceException: boom',
+                '[SmokeTest] PASS - ok',
+            ],
+        )
+        self.assertEqual(
+            smoke_run.filter_summary_lines('\n'.join(lines), limit=2),
+            ['NullReferenceException: boom', '[SmokeTest] PASS - ok'],
+        )
+
+    def test_verdict_regex_matches_pass_and_fail_only(self):
+        self.assertIsNotNone(smoke_run.VERDICT_RE.search('[SmokeTest] PASS - ok'))
+        self.assertIsNotNone(smoke_run.VERDICT_RE.search('[SmokeTest] FAIL - timeout'))
+        self.assertIsNone(smoke_run.VERDICT_RE.search('[SmokeTest] starting'))
+
+    def test_pid_parses_tasklist_csv_and_handles_subprocess_errors(self):
+        fake = mock.Mock(stdout=b'"UNBEATABLE.exe","12345","Console","1","100,000 K"\r\n')
+        with mock.patch.object(smoke_run.subprocess, 'run', return_value=fake):
+            self.assertEqual(smoke_run.pid(), 12345)
+
+        empty = mock.Mock(stdout=b'INFO: No tasks are running.\r\n')
+        with mock.patch.object(smoke_run.subprocess, 'run', return_value=empty):
+            self.assertIsNone(smoke_run.pid())
+
+        with mock.patch.object(smoke_run.subprocess, 'run', side_effect=subprocess.TimeoutExpired('tasklist', 10)):
+            self.assertIsNone(smoke_run.pid())
+
+        with mock.patch.object(smoke_run.subprocess, 'run', side_effect=OSError('missing')):
+            self.assertIsNone(smoke_run.pid())
 
 
 if __name__ == '__main__':

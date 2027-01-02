@@ -459,4 +459,42 @@ public sealed partial class BmsConversionTests
         Assert.Empty(BmsChart.Tokenize(null, 2));
         Assert.Empty(BmsChart.Tokenize("0102", 0));
     }
+
+    [Fact]
+    public void BmsParser_ParseDirectiveLine_DispatchesCaseInsensitivelyAndIgnoresUnknownDirectives()
+    {
+        string bms = string.Join("\n",
+            "#player 1",
+            "#RANK 3",
+            "#PLAYLEVEL 10",
+            "#comment ignored",
+            "#STOP ignored_without_id",
+            "#title Lower Title",
+            "#ArTiSt Mixed Artist",
+            "#GeNrE Mixed Genre",
+            "#stagefile cover_mix.png",
+            "#bpm 144",
+            "#bPm01 180",
+            "#wAv01 Default.wav",
+            "#sToP01 24",
+            "#\u0130GNORED 1");
+
+        var chart = BmsParser.ParseContent(bms);
+        Assert.Equal("Lower Title", chart.Title);
+        Assert.Equal("Mixed Artist", chart.Artist);
+        Assert.Equal("Mixed Genre", chart.Genre);
+        Assert.Equal("cover_mix.png", chart.StageFile);
+        Assert.Equal(144.0, chart.InitialBpm, 3);
+        Assert.Equal(180.0, chart.BpmDefs["01"], 3);
+        Assert.Equal("Default.wav", chart.WavDefs["01"]);
+        Assert.Equal(24.0, chart.StopDefs["01"], 3);
+    }
+
+    [Fact]
+    public void BmsParser_HeaderDirectiveWithoutValue_SetsEmptyString()
+    {
+        var chart = BmsParser.ParseContent("#TITLE First\n#TITLE\n#STAGEFILE art.png\n#STAGEFILE\n");
+        Assert.Equal(string.Empty, chart.Title);
+        Assert.Equal(string.Empty, chart.StageFile);
+    }
 }

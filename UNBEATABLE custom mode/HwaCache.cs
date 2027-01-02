@@ -23,6 +23,14 @@ public sealed class HwaCacheEntry
 public static class HwaCacheStore
 {
     public const string CacheFileName = ".hwa-cache";
+    public const string CoverFileName = "cover.png";
+    public const string VideoMp4FileName = "video.mp4";
+    public const string VideoWebmFileName = "video.webm";
+
+    /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
+    public static readonly string[] MirroredMediaFileNames = { CoverFileName, VideoMp4FileName, VideoWebmFileName };
+
+    private static readonly char[] CacheDelimiterChars = { '|', '\r', '\n', '\0' };
 
     public static Dictionary<string, HwaCacheEntry> Load(string outDir, string expectedVersion, Action<string> onWarning = null)
     {
@@ -56,7 +64,7 @@ public static class HwaCacheStore
     private static bool TryParseEntry(string rawLine, out HwaCacheEntry entry)
     {
         entry = null;
-        if (string.IsNullOrEmpty(rawLine)) return false;
+        if (string.IsNullOrEmpty(rawLine) || rawLine.IndexOf('\0') >= 0) return false;
         string line = rawLine.Trim();
         if (line.Length == 0) return false;
 
@@ -78,13 +86,6 @@ public static class HwaCacheStore
         };
         return true;
     }
-
-    public const string CoverFileName = "cover.png";
-    public const string VideoMp4FileName = "video.mp4";
-    public const string VideoWebmFileName = "video.webm";
-
-    /// <summary>Optional media the loader mirrors from hwa/&lt;song&gt;/ (cover may come from #STAGEFILE).</summary>
-    public static readonly string[] MirroredMediaFileNames = { CoverFileName, VideoMp4FileName, VideoWebmFileName };
 
     /// <summary>True when <paramref name="outDir"/> holds a ".hwa-cache", i.e. this mod created it.</summary>
     public static bool IsConvertedSongFolder(string outDir) =>
@@ -307,8 +308,6 @@ public static class HwaCacheStore
         !ContainsCacheDelimiter(entry.BmsName) &&
         !ContainsCacheDelimiter(entry.AudioFileName) &&
         !ContainsCacheDelimiter(entry.StageCoverFile);
-
-    private static readonly char[] CacheDelimiterChars = { '|', '\r', '\n', '\0' };
 
     private static bool ContainsCacheDelimiter(string value) =>
         !string.IsNullOrEmpty(value) && value.IndexOfAny(CacheDelimiterChars) >= 0;

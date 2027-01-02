@@ -379,7 +379,7 @@ public static class HwaSongLoader
             return null;
         }
 
-        string creator = string.IsNullOrWhiteSpace(chart.Artist) ? "hwa" : chart.Artist;
+        string creator = string.IsNullOrWhiteSpace(chart.Artist) ? ModMetadata.Author : chart.Artist;
         UnbeatableExporter.Export(chart, timing, notes, channel18Events, outDir, audioFileName, difficulty, creator);
 
         int realTurns = 0;

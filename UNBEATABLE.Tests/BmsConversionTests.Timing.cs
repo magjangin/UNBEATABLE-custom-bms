@@ -291,4 +291,22 @@ public sealed partial class BmsConversionTests
         Assert.Equal(2000.0, timing.GetTime(1, 0.0), 3);
         Assert.Equal(3000.0, timing.GetTime(2, 0.0), 3); // measure 1 runs at 0xF0 = 240 BPM (1000ms)
     }
+
+    [Fact]
+    public void BmsTiming_ExtrapolatesBeyondRatioChangedMeasureAtDefaultLengthAndFinalBpm()
+    {
+        string bms = """
+            #BPM 120
+            #BPM01 240
+            #00002:0.5
+            #00008:0001
+            """;
+        var chart = BmsParser.ParseContent(bms);
+        var timing = new BmsTiming(chart);
+        // Measure 0 (ratio 0.5): 0..0.25 at 120 BPM = 500ms, 0.25..0.5 at 240 BPM = 250ms -> ends at 750ms.
+        // Measures 1, 2, 3 extrapolate at full ratio (1.0) and final BPM 240 (1000ms/measure).
+        Assert.Equal(750.0, timing.GetTime(1, 0.0), 3);
+        Assert.Equal(3750.0, timing.GetTime(4, 0.0), 3);
+        Assert.Equal(4250.0, timing.GetTime(4, 0.5), 3);
+    }
 }

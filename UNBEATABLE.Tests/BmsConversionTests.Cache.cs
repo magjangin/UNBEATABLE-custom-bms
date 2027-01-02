@@ -594,4 +594,37 @@ public sealed partial class BmsConversionTests
         Assert.False(HwaCacheStore.IsConvertedSongFolder("   "));
         Assert.False(HwaCacheStore.IsConvertedSongFolder(Path.Combine(_tempDir, "missing")));
     }
+
+    [Fact]
+    public void HwaCache_Load_RejectsHandEditedLineContainingNulByte()
+    {
+        string dir = Path.Combine(_tempDir, "NulLoadCache");
+        Directory.CreateDirectory(dir);
+        string cachePath = Path.Combine(dir, HwaCacheStore.CacheFileName);
+        File.WriteAllText(
+            cachePath,
+            "#version=" + ModMetadata.CacheFormatVersion + "\n" +
+            "Hard|bad\0name.bms|10|1|music.ogg|\n" +
+            "Easy|ok.bms|20|2|music.ogg|\n");
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        var entry = Assert.Single(loaded.Values);
+        Assert.Equal("Easy", entry.Difficulty);
+    }
+
+    [Fact]
+    public void HwaCache_DeleteOwnedFiles_RemovesCacheButKeepsUserOnlyFolder()
+    {
+        string dir = Path.Combine(_tempDir, "UserOnlyRemainder");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "a.bms", BmsLength = 1, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" }
+        });
+        File.WriteAllText(Path.Combine(dir, "readme.md"), "user note");
+
+        Assert.True(HwaCacheStore.DeleteOwnedFiles(dir));
+        Assert.False(HwaCacheStore.IsConvertedSongFolder(dir));
+        Assert.True(File.Exists(Path.Combine(dir, "readme.md")));
+    }
 }

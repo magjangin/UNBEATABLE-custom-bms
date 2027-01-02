@@ -202,4 +202,15 @@ public sealed partial class BmsConversionTests
     {
         Assert.Equal(expected, ChartConversion.HasTxtExtension(path));
     }
+
+    [Fact]
+    public void LegacyTextDecoder_HandlesNullEmptyAndReturnsNullForDamagedUtf8()
+    {
+        Assert.Null(LegacyTextDecoder.Decode(null, preferJapanese: true));
+        Assert.Null(LegacyTextDecoder.Decode(Array.Empty<byte>(), preferJapanese: true));
+
+        byte[] damagedUtf8 = Encoding.UTF8.GetBytes("하얀 그리움과 봄날의 노래");
+        damagedUtf8[^1] = 0x20;
+        Assert.Null(LegacyTextDecoder.Decode(damagedUtf8, preferJapanese: true));
+    }
 }

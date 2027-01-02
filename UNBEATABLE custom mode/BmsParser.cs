@@ -125,40 +125,56 @@ public static class BmsParser
         ref int maxBpmIdLength,
         ref int maxStopIdLength)
     {
-        if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue))
+        char key = line[1];
+        if (key >= 'A' && key <= 'Z')
+            key = (char)(key + ('a' - 'A'));
+
+        switch (key)
         {
-            if (!IsObjectId(wavId, WavCommandNames))
-                return;
+            case 'w':
+                if (TryParseKeyedDirective(line, "#WAV", out string wavId, out string wavValue) &&
+                    IsObjectId(wavId, WavCommandNames))
+                {
+                    maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
+                    chart.WavDefs[wavId] = wavValue;
+                }
+                break;
 
-            maxWavIdLength = Math.Max(maxWavIdLength, wavId.Length);
-            chart.WavDefs[wavId] = wavValue;
-            return;
+            case 'b':
+                if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
+                    ParseBpmDirective(line, chart, ref maxBpmIdLength);
+                break;
+
+            case 's':
+                if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
+                {
+                    if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
+                    {
+                        maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
+                        chart.StopDefs[stopId] = stopVal;
+                    }
+                }
+                else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
+                {
+                    chart.StageFile = stageFile;
+                }
+                break;
+
+            case 't':
+                if (TryParseHeaderDirective(line, "#TITLE", out string title))
+                    chart.Title = title;
+                break;
+
+            case 'a':
+                if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
+                    chart.Artist = artist;
+                break;
+
+            case 'g':
+                if (TryParseHeaderDirective(line, "#GENRE", out string genre))
+                    chart.Genre = genre;
+                break;
         }
-
-        if (line.StartsWith("#BPM", StringComparison.OrdinalIgnoreCase))
-        {
-            ParseBpmDirective(line, chart, ref maxBpmIdLength);
-            return;
-        }
-
-        if (TryParseKeyedDirective(line, "#STOP", out string stopId, out string stopValue))
-        {
-            if (IsObjectId(stopId, null) && TryParsePositive(stopValue, out var stopVal))
-            {
-                maxStopIdLength = Math.Max(maxStopIdLength, stopId.Length);
-                chart.StopDefs[stopId] = stopVal;
-            }
-            return;
-        }
-
-        if (TryParseHeaderDirective(line, "#TITLE", out string title))
-            chart.Title = title;
-        else if (TryParseHeaderDirective(line, "#ARTIST", out string artist))
-            chart.Artist = artist;
-        else if (TryParseHeaderDirective(line, "#GENRE", out string genre))
-            chart.Genre = genre;
-        else if (TryParseHeaderDirective(line, "#STAGEFILE", out string stageFile))
-            chart.StageFile = stageFile;
     }
 
     private static void ParseBpmDirective(string line, BmsChart chart, ref int maxBpmIdLength)
