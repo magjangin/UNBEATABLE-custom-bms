@@ -6,6 +6,9 @@
     <Version>0.7.1</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <!-- 빌드한 폴더 경로가 DLL(PDB 경로)에 남지 않도록 매핑한다 -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))=repo</PathMap>
   </PropertyGroup>
 
   <ItemGroup>
