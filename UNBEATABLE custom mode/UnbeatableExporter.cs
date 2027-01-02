@@ -213,11 +213,17 @@ public static class UnbeatableExporter
     {
         try
         {
-            ClearReadOnly(targetPath);
-            if (File.Exists(targetPath))
+            var targetInfo = new FileInfo(targetPath);
+            if (targetInfo.Exists)
+            {
+                if (targetInfo.IsReadOnly)
+                    targetInfo.IsReadOnly = false;
                 File.Replace(tmpPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            }
             else
+            {
                 File.Move(tmpPath, targetPath);
+            }
         }
         finally
         {

@@ -308,7 +308,8 @@ public static class HwaCacheStore
         !ContainsCacheDelimiter(entry.AudioFileName) &&
         !ContainsCacheDelimiter(entry.StageCoverFile);
 
+    private static readonly char[] CacheDelimiterChars = { '|', '\r', '\n', '\0' };
+
     private static bool ContainsCacheDelimiter(string value) =>
-        !string.IsNullOrEmpty(value) &&
-        (value.IndexOf('|') >= 0 || value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0);
+        !string.IsNullOrEmpty(value) && value.IndexOfAny(CacheDelimiterChars) >= 0;
 }
