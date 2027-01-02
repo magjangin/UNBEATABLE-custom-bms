@@ -41,6 +41,7 @@ internal static class SmokeTest
     private static float _stepStart;
     private static Type _levelManager, _controllerType, _databaseType, _jeffBezosType;
     private static MethodInfo _getBus, _setVolume;
+    private static bool _setVolumeLookupDone;
     private static bool _muted;
     private static object _controller;
     private static string _songPath, _chartFile;
@@ -51,9 +52,13 @@ internal static class SmokeTest
 
     internal static void Begin(MelonLogger.Instance logger)
     {
+        if (logger == null) return;
         _log = logger;
         Enabled = true;
         _stepStart = Time.realtimeSinceStartup;
+        _setVolume = null;
+        _setVolumeLookupDone = false;
+        _muted = false;
         try
         {
             _getBus = Type.GetType("FMODUnity.RuntimeManager, FMODUnity", throwOnError: false)
@@ -149,31 +154,64 @@ internal static class SmokeTest
 
     private static void StartSong()
     {
-        // Only folders this mod converted carry .hwa-cache; other custom songs are not ours to judge.
-        var songs = ((IDictionary)Get(FindDatabase(), "SongDatabase")).Values.Cast<object>().ToList();
-        var custom = songs.Where(item => Is(item, "CustomSong")).ToList();
-        var mine = custom.Where(item =>
+        object database = FindDatabase();
+        if (database == null)
         {
-            string customPath = Get(Get(item, "Song"), "CustomPath") as string;
-            return !string.IsNullOrWhiteSpace(customPath) &&
-                File.Exists(Path.Combine(customPath, HwaCacheStore.CacheFileName));
-        }).ToList();
-        _log.Msg($"[SmokeTest] {songs.Count} charts listed, {custom.Count} custom, {mine.Count} converted by this mod");
-        if (mine.Count == 0)
+            Finish(false, "the arcade song database disappeared before starting the song");
+            return;
+        }
+
+        // Only folders this mod converted carry .hwa-cache; other custom songs are not ours to judge.
+        ICollection values = ((IDictionary)Get(database, "SongDatabase")).Values;
+        int customCount = 0;
+        int mineCount = 0;
+        object firstMine = null;
+        foreach (object item in values)
+        {
+            if (item == null || !Is(item, "CustomSong")) continue;
+            customCount++;
+            if (HasModCache(item))
+            {
+                mineCount++;
+                firstMine ??= item;
+            }
+        }
+        _log.Msg($"[SmokeTest] {values.Count} charts listed, {customCount} custom, {mineCount} converted by this mod");
+        if (firstMine == null)
         {
             Finish(false, "no converted song in the song list (is there a song folder in hwa/?)");
             return;
         }
 
-        object info = Get(mine[0], "BeatmapInfo");
-        _songPath = (string)Get(mine[0], "Path");
+        object info = Get(firstMine, "BeatmapInfo");
+        _songPath = (string)Get(firstMine, "Path");
         _chartFile = Path.GetFileName((string)Get(info, "FilePath"));
         Go(Step.Stage);
-        Call(_levelManager, "LoadCustomArcadeLevel", Get(mine[0], "Song"), Get(info, "difficulty"));
+        Call(_levelManager, "LoadCustomArcadeLevel", Get(firstMine, "Song"), Get(info, "difficulty"));
+    }
+
+    private static bool HasModCache(object item)
+    {
+        string customPath = Get(Get(item, "Song"), "CustomPath") as string;
+        if (string.IsNullOrWhiteSpace(customPath)) return false;
+        try
+        {
+            return File.Exists(Path.Combine(customPath, HwaCacheStore.CacheFileName));
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+        {
+            return false;
+        }
     }
 
     private static void Judge()
     {
+        if (_controller is not Object controllerObject || controllerObject == null)
+        {
+            Finish(false, $"{_songPath} ({_chartFile}): RhythmController was destroyed before judgement");
+            return;
+        }
+
         int total = ((ICollection)Get(Get(_controller, "beatmap"), "notes")).Count, left = NotesLeft();
         float position = Position();
         bool playing = Is(_controller, "Playing");
@@ -208,7 +246,11 @@ internal static class SmokeTest
         {
             object bus = _getBus.Invoke(null, MasterBusNameArgs);
             if (bus == null) return;
-            _setVolume ??= bus.GetType().GetMethod("setVolume", new[] { typeof(float) });
+            if (!_setVolumeLookupDone)
+            {
+                _setVolume = bus.GetType().GetMethod("setVolume", new[] { typeof(float) });
+                _setVolumeLookupDone = true;
+            }
             if (_setVolume == null) return;
             _setVolume.Invoke(bus, ZeroVolumeArgs);
             _muted = true;
@@ -236,6 +278,7 @@ internal static class SmokeTest
     /// <summary>Reads a field or property; pass a Type as the owner for static members.</summary>
     private static object Get(object owner, string name)
     {
+        if (owner == null) throw new ArgumentNullException(nameof(owner), $"Cannot read member '{name}' from null.");
         Type type = owner as Type ?? owner.GetType();
         object target = owner is Type ? null : owner;
         FieldInfo field = UnbeatableModEntry.ResolveField(type, name, AnyMember);
@@ -256,8 +299,9 @@ internal static class SmokeTest
     {
         foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
         {
+            if (method.Name != name) continue;
             ParameterInfo[] parameters = method.GetParameters();
-            if (method.Name != name || parameters.Length < args.Length) continue;
+            if (parameters.Length < args.Length) continue;
             if (!args.Select((arg, i) => parameters[i].ParameterType.IsInstanceOfType(arg)).All(fits => fits)) continue;
             if (!parameters.Skip(args.Length).All(parameter => parameter.HasDefaultValue)) continue;
             return method.Invoke(null, args.Concat(parameters.Skip(args.Length).Select(parameter => parameter.DefaultValue)).ToArray());
