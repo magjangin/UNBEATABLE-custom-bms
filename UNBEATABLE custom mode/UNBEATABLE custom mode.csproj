@@ -70,6 +70,7 @@
     <Compile Include="BmsTiming.cs" />
     <Compile Include="UnbeatableExporter.cs" />
     <Compile Include="ChartConversion.cs" />
+    <Compile Include="ChartConversion.Files.cs" />
     <Compile Include="HwaCache.cs" />
     <Compile Include="HwaSongLoader.cs" />
     <Compile Include="Patches.cs" />
