@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.7.1] - 2027-01-02
+
+플레이 동작은 그대로이며, 10회차 풀코스 리팩토링·예외 격리·최적화·테스트 보강·문서 동기화 버전입니다. (오프라인 빌드·단위 테스트 검증, 이번 회차 실기 게임 실행 점검은 미실시)
 
 ### 리팩토링 · 최적화
 - `SmokeTest.cs`: 매 프레임 실행되는 `Mute()`의 `setVolume` 리플렉션 탐색 및 인자 배열 할당을 캐싱하고, `JeffBezosController` 타입 캐싱·`GetBus` 탐색 예외 격리·`CustomPath` null/공백 가드·`HwaCacheStore.CacheFileName` 상수 공유·`Step.Stage` Unity 객체 생존 확인을 추가했습니다.
