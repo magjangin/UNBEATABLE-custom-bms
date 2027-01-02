@@ -3,6 +3,9 @@ using System.Text;
 using BmsToUnbeatable;
 using UnbeatableCustomMode;
 
+const string DefaultDifficulty = "Hard";
+const string DefaultCreator = "BmsToUnbeatable";
+
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 if (!TryParseArguments(args, out var options, out int earlyExitCode))
@@ -58,8 +61,8 @@ static int RunConversion(CliOptions options, string outRoot, string difficulty)
         Console.WriteLine($"  Title: {chart.Title}  Artist: {chart.Artist}  Initial BPM: {chart.InitialBpm.ToString(CultureInfo.InvariantCulture)}");
 
         string creator = string.IsNullOrWhiteSpace(options.Creator)
-            ? (string.IsNullOrWhiteSpace(chart.Artist) ? "BmsToUnbeatable" : chart.Artist)
-            : options.Creator;
+            ? (string.IsNullOrWhiteSpace(chart.Artist) ? DefaultCreator : chart.Artist)
+            : options.Creator.Trim();
 
         var timing = new BmsTiming(chart);
 
@@ -130,7 +133,7 @@ static bool TryParseArguments(string[] args, out CliOptions options, out int exi
     }
 
     string outRoot = null;
-    string difficultyArg = "Hard";
+    string difficultyArg = DefaultDifficulty;
     string creator = "";
 
     for (int i = 3; i < args.Length; i++)

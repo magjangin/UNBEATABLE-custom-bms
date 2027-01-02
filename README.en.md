@@ -27,6 +27,10 @@ A MelonLoader mod and a standalone CLI conversion tool that let you convert and 
 - **Automatic unlocking of songs and content (`UnlockAll` setting supported)**
   - By default, the loaded base songs, Deluxe Edition songs, difficulties, menu palettes and rhythm scenes are unlocked automatically.
   - You can turn this on and off with `[UNBEATABLE_Custom_Mode]` → `UnlockAll = true / false` in `UserData/MelonPreferences.cfg`. (DLC you do not own, whose `.dlc` is not on disk, cannot be unlocked.)
+- **Unattended check (`SmokeTest` setting, off by default)**
+  - If you set `[UNBEATABLE_Custom_Mode]` → `SmokeTest = true` in `UserData/MelonPreferences.cfg` and start the game, the mod silently plays one converted song on its own, logs `[SmokeTest] PASS` or `FAIL` to `MelonLoader/Latest.log`, and returns to the menu (about 1 minute). Use this after a game update to check whether the mod still works. Set it back to `false` when done.
+  - The entry is created after you install the mod and close the game once normally. If it is not there yet, you can add `[UNBEATABLE_Custom_Mode]` and `SmokeTest = true` manually.
+  - Because the song is not played to the end, no score is saved. Launch count and play time are recorded just like starting the game normally.
 - **BGA and cover image linking and cleanup**
   - If `cover.png` (falling back automatically to the `.png` in the BMS header's `#STAGEFILE` when missing), `video.mp4` or `video.webm` exists, it is copied along with the chart; if it is deleted from the source folder or replaced with different audio, the old files on the `CustomSongs` side are cleaned up automatically.
 - **Standalone CLI converter (`BmsToUnbeatable`)**

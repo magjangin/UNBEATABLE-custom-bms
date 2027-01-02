@@ -77,8 +77,16 @@ public static partial class ChartConversion
         string stem = Path.GetFileNameWithoutExtension(bmsPath);
 
         Match lastMatch = null;
-        for (Match match = DifficultyWordRegex.Match(stem); match.Success; match = match.NextMatch())
-            lastMatch = match;
+        try
+        {
+            for (Match match = DifficultyWordRegex.Match(stem); match.Success; match = match.NextMatch())
+                lastMatch = match;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            logWarning?.Invoke($"'{songName}': difficulty name scan timed out for '{Path.GetFileName(bmsPath)}' - trying trailing number.");
+            lastMatch = null;
+        }
         if (lastMatch != null)
             return NormalizeDifficultyName(lastMatch.Value);
 

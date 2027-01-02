@@ -4,7 +4,7 @@
 
 ## 1. 프로젝트 메타데이터 및 Git 저장소
 
-- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 188개 테스트)
+- **프로젝트 구성:** UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`UNBEATABLE custom mode/`) + 독립 CLI 변환기(`BmsToUnbeatable/`) + xUnit 단위 테스트(`UNBEATABLE.Tests/`, 207개 테스트) + Python 스모크 설정 테스트(`tools/smoke/test_run.py`, 5개 테스트)
 - **버전:** `0.7.0` (`ModMetadata.cs` 단일 진실 공급원 + `BmsToUnbeatable.csproj`)
 - **버전 정책:** 버그 수정·업데이트 내성·최적화는 패치, 새 기능은 마이너를 올린다. 패치 번호가 10을 넘어가도 마이너를 올린다(`v0.2.22` → `v0.3.0`). `v0.4.0`은 고아 곡 정리(`PruneOrphanedSongs`)라는 새 기능 때문에 마이너를 올렸다.
 - **솔루션:** `UNBEATABLE custom mode.slnx`
@@ -12,12 +12,11 @@
   - `origin`: `https://github.com/magjangin/UNBEATABLE-custom-bms.git`
   - `local`: `H:\local-repos\UNBEATABLE custom mode.git`
 - **최근 커밋 (`main`):**
-  - `979b0b3` Merge audit/fullcourse-r4 (풀코스 4회차)
-  - `aafd458` Merge audit/fullcourse-r3 (풀코스 3회차)
-  - `fcf7194` Merge audit/fullcourse-r2 (풀코스 2회차)
-  - `6ceff21` Merge audit/fullcourse-r1 (풀코스 1회차)
-  - `69079a4` chore: bump minor version to v0.3.0
-  - 이후 `audit/fullcourse-rN` 브랜치(풀코스 N회차)가 `main`에 `--no-ff`로 머지된다. 최신 목록은 `git log --oneline -10`으로 확인.
+  - `ff663c3` fix(build): DLL에 빌드 폴더 경로를 남기지 않기
+  - `11293ae` Merge branch 'chore/fullcourse-0102b' (v0.7.0)
+  - `ee36fe9` Merge branch 'feature/builtin-smoke-test' (v0.7.0)
+  - `c89a620` Merge branch 'refactor/full-course-0102b' (v0.6.3)
+  - 최신 목록은 `git log --oneline -15`로 확인.
 - **관련 문서:** [README.md](../../README.md), [CHANGELOG.md](../../CHANGELOG.md)
 
 ## 2. 게임 버전 및 고정 여부
@@ -37,7 +36,7 @@
 - **프로젝트 타깃 및 구성:**
   - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
   - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.7.0</Version>`, `ModMetadata.cs` 포함 9개 공유 파일 링크)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 10개를 링크하여 188개 테스트 직접 검증)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 10개를 링크하여 207개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"

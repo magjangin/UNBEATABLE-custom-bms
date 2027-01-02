@@ -189,4 +189,17 @@ public sealed partial class BmsConversionTests
         Assert.Equal(isAudio, ChartConversion.IsAudioFile(path));
         Assert.Equal(isBms, ChartConversion.IsBmsFile(path));
     }
+
+    [Theory]
+    [InlineData("Hard.txt", true)]
+    [InlineData("easy.TXT", true)]
+    [InlineData("._Hard.txt", true)]
+    [InlineData("Hard.txt.tmp", false)]
+    [InlineData("music.ogg", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void HasTxtExtension_IncludesAppleDoubleAndMatchesCaseInsensitively(string path, bool expected)
+    {
+        Assert.Equal(expected, ChartConversion.HasTxtExtension(path));
+    }
 }

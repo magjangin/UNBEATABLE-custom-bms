@@ -65,9 +65,7 @@ public static class UnbeatableExporter
 
     private static void WriteHeader(StringBuilder sb, BmsChart chart, string songFolder, string audioFileName, string difficultyName, string creator)
     {
-        string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
-            ? ""
-            : BmsParser.Compose(GetFolderName(songFolder));
+        string fallbackTitle = BmsParser.Compose(GetFolderName(songFolder));
         string title = SanitizeHeaderValue(string.IsNullOrWhiteSpace(chart.Title)
             ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
             : chart.Title);
@@ -202,9 +200,11 @@ public static class UnbeatableExporter
         if (string.IsNullOrWhiteSpace(tmpPath)) return;
         try
         {
-            if (!File.Exists(tmpPath)) return;
-            ClearReadOnly(tmpPath);
-            File.Delete(tmpPath);
+            var info = new FileInfo(tmpPath);
+            if (!info.Exists) return;
+            if (info.IsReadOnly)
+                info.IsReadOnly = false;
+            info.Delete();
         }
         catch { /* best-effort cleanup */ }
     }
@@ -213,11 +213,17 @@ public static class UnbeatableExporter
     {
         try
         {
-            ClearReadOnly(targetPath);
-            if (File.Exists(targetPath))
+            var targetInfo = new FileInfo(targetPath);
+            if (targetInfo.Exists)
+            {
+                if (targetInfo.IsReadOnly)
+                    targetInfo.IsReadOnly = false;
                 File.Replace(tmpPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            }
             else
+            {
                 File.Move(tmpPath, targetPath);
+            }
         }
         finally
         {

@@ -80,9 +80,15 @@ public static class BmsParser
         string rawLine;
         while ((rawLine = reader.ReadLine()) != null)
         {
-            var line = rawLine.Trim();
-            if (line.Length < 2 || line[0] != '#') continue;
+            int first = 0;
+            while (first < rawLine.Length && char.IsWhiteSpace(rawLine[first]))
+                first++;
+            if (rawLine.Length - first < 2 || rawLine[first] != '#')
+                continue;
 
+            string line = first == 0 && !char.IsWhiteSpace(rawLine[rawLine.Length - 1])
+                ? rawLine
+                : TrimSlice(rawLine, first);
             if (TryParseMeasureLine(line, chart))
                 continue;
 
@@ -157,14 +163,15 @@ public static class BmsParser
 
     private static void ParseBpmDirective(string line, BmsChart chart, ref int maxBpmIdLength)
     {
-        if (line.Length > 4 && char.IsWhiteSpace(line[4]))
+        const int prefixLen = 4; // "#BPM"
+        if (line.Length > prefixLen && char.IsWhiteSpace(line[prefixLen]))
         {
-            if (TryParsePositive(TrimSlice(line, 5), out var initVal))
+            if (TryParsePositive(TrimSlice(line, prefixLen + 1), out var initVal))
                 chart.InitialBpm = initVal;
             return;
         }
 
-        if (TryParseKeyedDirective(line, "#BPM", out string bpmId, out string bpmValue) &&
+        if (TryParseKeyedValue(line, prefixLen, out string bpmId, out string bpmValue) &&
             IsObjectId(bpmId, BpmCommandNames) && TryParsePositive(bpmValue, out var extVal))
         {
             maxBpmIdLength = Math.Max(maxBpmIdLength, bpmId.Length);
@@ -312,11 +319,23 @@ public static class BmsParser
 
     private static bool TryParseKeyedDirective(string line, string prefix, out string id, out string value)
     {
+        int prefixLen = prefix.Length;
+        if (line.Length <= prefixLen + 1 || !line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            id = null;
+            value = null;
+            return false;
+        }
+
+        return TryParseKeyedValue(line, prefixLen, out id, out value);
+    }
+
+    private static bool TryParseKeyedValue(string line, int prefixLen, out string id, out string value)
+    {
         id = null;
         value = null;
 
-        int prefixLen = prefix.Length;
-        if (line.Length <= prefixLen + 1 || !line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (line.Length <= prefixLen + 1)
             return false;
 
         int i = prefixLen;

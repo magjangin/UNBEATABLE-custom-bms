@@ -551,4 +551,47 @@ public sealed partial class BmsConversionTests
         Assert.True(HwaCacheStore.DeleteOwnedFiles(orphanDir));
         Assert.False(Directory.Exists(orphanDir));
     }
+
+    [Fact]
+    public void HwaCacheStore_TryDeleteIfExists_ReturnsFalseWhenMissingAndTrueWhenDeleted()
+    {
+        string missing = Path.Combine(_tempDir, "never-existed.png");
+        Assert.False(HwaCacheStore.TryDeleteIfExists(missing, null));
+        Assert.False(HwaCacheStore.TryDeleteIfExists("   ", null));
+
+        string target = Path.Combine(_tempDir, "stale-readonly.png");
+        File.WriteAllText(target, "img");
+        File.SetAttributes(target, FileAttributes.ReadOnly);
+
+        Assert.True(HwaCacheStore.TryDeleteIfExists(target, null));
+        Assert.False(File.Exists(target));
+        Assert.False(HwaCacheStore.TryDeleteIfExists(target, null));
+    }
+
+    [Fact]
+    public void HwaCache_Save_SkipsNulByteInEntryFields()
+    {
+        string dir = Path.Combine(_tempDir, "NulCacheEntry");
+        Directory.CreateDirectory(dir);
+        HwaCacheStore.Save(dir, ModMetadata.CacheFormatVersion, new[]
+        {
+            new HwaCacheEntry { Difficulty = "Hard", BmsName = "bad\0.bms", BmsLength = 10, BmsLastWriteUtcTicks = 1, AudioFileName = "music.ogg" },
+            new HwaCacheEntry { Difficulty = "Normal", BmsName = "ok.bms", BmsLength = 20, BmsLastWriteUtcTicks = 2, AudioFileName = "music.ogg" },
+        });
+
+        var loaded = HwaCacheStore.Load(dir, ModMetadata.CacheFormatVersion);
+        var entry = Assert.Single(loaded.Values);
+        Assert.Equal("Normal", entry.Difficulty);
+    }
+
+    [Fact]
+    public void HwaCache_Load_And_IsConvertedSongFolder_HandleInvalidArguments()
+    {
+        Assert.Empty(HwaCacheStore.Load(null, ModMetadata.CacheFormatVersion));
+        Assert.Empty(HwaCacheStore.Load("   ", ModMetadata.CacheFormatVersion));
+        Assert.Empty(HwaCacheStore.Load(_tempDir, null));
+        Assert.False(HwaCacheStore.IsConvertedSongFolder(null));
+        Assert.False(HwaCacheStore.IsConvertedSongFolder("   "));
+        Assert.False(HwaCacheStore.IsConvertedSongFolder(Path.Combine(_tempDir, "missing")));
+    }
 }

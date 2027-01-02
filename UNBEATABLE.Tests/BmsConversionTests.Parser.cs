@@ -415,4 +415,48 @@ public sealed partial class BmsConversionTests
         Assert.True(BmsChart.IsEmptyToken("0000"));
         Assert.False(BmsChart.IsEmptyToken("01"));
     }
+
+    [Fact]
+    public void BmsParser_ParseContent_SkipsBlankAndCommentLinesAndTrimsLeadingWhitespace()
+    {
+        string bms = string.Join("\n",
+            "",
+            "   ",
+            "// comment line",
+            "  * remark",
+            "  #",
+            "  #TITLE   Commented Song  ",
+            "  #BPM   150  ",
+            "  #BPM01   180  ",
+            "  #STOP01\u300048",
+            "  #00011:0100  ");
+
+        var chart = BmsParser.ParseContent(bms);
+        Assert.Equal("Commented Song", chart.Title);
+        Assert.Equal(150.0, chart.InitialBpm, 3);
+        Assert.Equal(180.0, chart.BpmDefs["01"], 3);
+        Assert.Equal(48.0, chart.StopDefs["01"], 3);
+        Assert.Equal(new[] { "01", "00" }, chart.GetChannel(0, "11"));
+    }
+
+    [Fact]
+    public void BmsChart_HasNonEmptyChannel_ChecksAllDuplicateLayersAndChannelCellWidths()
+    {
+        var chart = new BmsChart { CellWidth = 3, BpmCellWidth = 4, StopCellWidth = 5 };
+        Assert.Equal(2, chart.GetChannelCellWidth("03"));
+        Assert.Equal(4, chart.GetChannelCellWidth("08"));
+        Assert.Equal(5, chart.GetChannelCellWidth("09"));
+        Assert.Equal(3, chart.GetChannelCellWidth("11"));
+
+        chart.AddChannelData(0, "11", "0000");
+        chart.AddChannelData(0, "11", "0001");
+        Assert.True(chart.HasNonEmptyChannel(0, "11"));
+
+        chart.AddChannelData(1, "12", "0000");
+        chart.AddChannelData(1, "12", "0000");
+        Assert.False(chart.HasNonEmptyChannel(1, "12"));
+
+        Assert.Empty(BmsChart.Tokenize(null, 2));
+        Assert.Empty(BmsChart.Tokenize("0102", 0));
+    }
 }

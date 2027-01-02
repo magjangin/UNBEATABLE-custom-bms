@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### 리팩토링 · 최적화
+- `SmokeTest.cs`: 매 프레임 실행되는 `Mute()`의 `setVolume` 리플렉션 탐색 및 인자 배열 할당을 캐싱하고, `JeffBezosController` 타입 캐싱·`GetBus` 탐색 예외 격리·`CustomPath` null/공백 가드·`HwaCacheStore.CacheFileName` 상수 공유·`Step.Stage` Unity 객체 생존 확인을 추가했습니다.
+- `ChartConversion.Files.cs` / `HwaCache.cs` / `HwaSongLoader.cs`: `.txt` 확장자 판별(AppleDouble `._*.txt` 포함)을 `ChartConversion.HasTxtExtension`으로 통합하고, `HwaCacheStore.TryDeleteIfExists`로 중복 `File.Exists` 조회 없이 실제 삭제 시에만 로그를 남기도록 정리했습니다.
+- `UnbeatableExporter.cs`: `TryDeleteTempFile`·`ReplaceFileAtomically`를 단일 `FileInfo` 조회 패턴으로 단순화하고, `WriteHeader`의 도달 불가능한 `songFolder` 공백 분기를 제거했습니다.
+- `BmsToUnbeatable/Program.cs`: `DefaultDifficulty`/`DefaultCreator` 상수를 추출하고 명시적 `--creator` 값을 트리밍하도록 정리했습니다.
+- `HwaSongLoader.cs`: `SongCharts.Claim`에서 빈 `StageCoverFile`을 목록에 추가하지 않도록 정리했습니다.
+- `BmsParser.cs`: 빈 줄·공백 줄·`#`로 시작하지 않는 주석 줄에 대한 `rawLine.Trim()` 할당을 건너뛰고, `#BPM` 지시어의 중복 접두사 비교를 제거했습니다.
+
+### 수정
+- `HwaSongLoader.cs` / `ChartConversion.cs` / `ChartConversion.Files.cs`: 선택 미디어 복사(`ArgumentException`/`NotSupportedException`), 난이도 정규식 타임아웃(`RegexMatchTimeoutException`), `FindStageCover` 잘못된 `songDir` 경로 예외를 격리했습니다.
+- `HwaCache.cs`: 캐시 엔트리 구분자 검사에 `\0` 거부 및 `IndexOfAny`를 적용했습니다.
+- `tools/smoke/run.py`: `UserData/`·`Mods/` 디렉터리 미존재 시 자동 생성, `Latest.log` 읽기 `OSError` 격리, TOML 섹션 추가 시 빈 줄 구분 처리를 보강했습니다.
+
+### 테스트 · 문서
+- `UNBEATABLE.Tests`: `HasTxtExtension`, `TryDeleteIfExists`, 캐시 `\0` 거부, `FindStageCover` 잘못된 경로, `SelectAudioFile` 타이브레이크, 범위 밖 끝 숫자, `BmsParser` 주석/공백 스킵 및 `#STOP` 전각 공백, `BmsChart` 중복 레이어/셀 폭, `UnbeatableExporter` 높이/홀드 경계 테스트 17건을 추가했습니다(총 207개 통과).
+- `tools/smoke/test_run.py`: `switch_on` 설정 편집 로직 단위 테스트 5건을 추가했습니다(게임 미실행).
+- `README.en.md`, `README.ja.md`, `README.zh-CN.md`: `SmokeTest` 기능 섹션을 `README.md`와 동기화했습니다.
+- `AGENTS.md`, `docs/handover/*`: 테스트 수(207개 + Python 5개)와 최신 검증 상태·커밋 안내를 동기화했습니다.
+
 ## [0.7.0] - 2027-01-02
 
 ### 추가

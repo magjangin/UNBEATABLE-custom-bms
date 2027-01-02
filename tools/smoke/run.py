@@ -31,7 +31,8 @@ def switch_on(text):
     """MelonPreferences.cfg(TOML)의 모드 절에서 SmokeTest 만 true 로 바꾼 글. 게임을 정상 종료한 적이 없으면 파일이 비어 있다."""
     lines = text.splitlines()
     if SECTION not in (x.strip() for x in lines):
-        return '\n'.join(lines + [SECTION, 'SmokeTest = true', ''])
+        prefix = lines + ([''] if lines and lines[-1].strip() else [])
+        return '\n'.join(prefix + [SECTION, 'SmokeTest = true', ''])
     start = next(i for i, x in enumerate(lines) if x.strip() == SECTION) + 1
     end = next((i for i in range(start, len(lines)) if lines[i].lstrip().startswith('[')), len(lines))
     body = [x for x in lines[start:end] if not re.match(r'\s*SmokeTest\s*=', x)]
@@ -51,9 +52,12 @@ def main():
     saved = config.read_bytes() if config.exists() else None
     game, seen, started = None, '', time.time()
     try:
+        config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(switch_on((saved or b'').decode('utf-8-sig')), encoding='utf-8', newline='\n')
         if a.dll:
-            shutil.copy2(a.dll, a.game / 'Mods' / MOD_DLL)
+            mods_dir = a.game / 'Mods'
+            mods_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(a.dll, mods_dir / MOD_DLL)
         log.unlink(missing_ok=True)
         os.startfile(f'steam://rungameid/{APP_ID}')
         while time.time() - started < a.timeout and not re.search(r'\[SmokeTest\] (PASS|FAIL)', seen):
@@ -62,7 +66,11 @@ def main():
             if game and not now:
                 break
             game = now or game
-            seen = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
+            if log.exists():
+                try:
+                    seen = log.read_text(encoding='utf-8', errors='replace')
+                except OSError:
+                    pass
     finally:
         if game and pid() == game:
             subprocess.run(['taskkill', '/F', '/PID', str(game)], capture_output=True)

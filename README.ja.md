@@ -27,6 +27,10 @@
 - **収録曲とコンテンツの自動アンロック（`UnlockAll` 設定に対応）**
   - デフォルトで、読み込まれた基本収録曲、デラックスエディションの楽曲、難易度、メニューパレット、リズムシーンを自動でアンロックします。
   - `UserData/MelonPreferences.cfg` の `[UNBEATABLE_Custom_Mode]` → `UnlockAll = true / false` でオン・オフできます。（ディスクに `.dlc` がない未所持の DLC はアンロックできません。）
+- **無人チェック（`SmokeTest` 設定、デフォルトはオフ）**
+  - `UserData/MelonPreferences.cfg` の `[UNBEATABLE_Custom_Mode]` → `SmokeTest = true` に変更してゲームを起動すると、MOD が無音のまま変換済みの楽曲 1 曲を自動でプレイし、`MelonLoader/Latest.log` に `[SmokeTest] PASS` または `FAIL` を残してメニューに戻ります（約 1 分）。ゲームのアップデート後も MOD が動作するか確認するときに使います。確認が終わったら `false` に戻してください。
+  - 設定項目は、MOD を入れてゲームを一度正常終了すると作成されます。まだない場合は、`[UNBEATABLE_Custom_Mode]` と `SmokeTest = true` の 2 行を直接追記しても構いません。
+  - 曲を最後までプレイしないためスコアは残りません。起動回数とプレイ時間は通常起動時と同様に記録されます。
 - **BGA とカバー画像の連携・整理**
   - `cover.png`（ない場合は BMS ヘッダーの `#STAGEFILE` の `.png` に自動フォールバック）、`video.mp4`、`video.webm` があれば一緒にコピーされ、元のフォルダから削除されたり別の音源に差し替えられたりすると、`CustomSongs` 側の古いファイルも自動で整理されます。
 - **独立型 CLI 変換プログラム（`BmsToUnbeatable`）**

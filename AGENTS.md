@@ -1,9 +1,9 @@
 # UNBEATABLE custom mode (AGENTS.md)
 
-UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.7.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 188개 통과)로 구성된 저장소다.
+UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.7.0`, `net472`), 독립 CLI 변환기(`BmsToUnbeatable/`, `net10.0`), xUnit 단위 테스트(`UNBEATABLE.Tests/`, `net8.0`, 207개 통과), Python 스모크 설정 테스트(`tools/smoke/test_run.py`, 5개 통과)로 구성된 저장소다.
 게임 실행 시 `<GameRoot>/hwa/<곡이름>/`의 BMS를 `CustomSongs` 포맷으로 변환해 `ArcadeSongDatabase.Awake`에 주입한다.
 - **대상 게임:** UNBEATABLE (AppID `2240620` / Steam Build ID `27282936` 실측 · 미고정 / Unity `6000.3.6f1` Mono x64 · MelonLoader `0.7.5`, 0.7.3도 확인됨)
-- **검증 상태 (`2026-12-26`, 10회차 심층 풀코스 감사 · `v0.5.2`):** Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=0`), `BmsParser.DecodeBmsBytes`의 UTF-32 LE/BE BOM 선감지 추가(UTF-16 LE 오판 방지), `ChartConversion.cs`의 `DifficultyWordRegex` 타임아웃(250ms)·`CONIN$`/`CONOUT$` 예약명 거부·무할당 `IsAudioFile`/`IsBmsFile` 헬퍼 및 `SelectAudioFile` 최적화·헬퍼 null 안전 가드(`FindStageCover`/`SelectStaleChartFiles`/`KeepsPreviousChart`/`StripHoldEndSuffix`), `HwaSongLoader.cs`의 폴더명 검증/끝 구분자 정리 및 무할당 확장자 헬퍼 적용, `UnbeatableExporter.Export`의 `EndTimeMs` 없는 홀드 노트 방어, `HwaCache.cs`의 `SelectOrphanedSongFolders`/`Save` null 가드, `Main.cs` `TryEnableUnlockAll`의 `AmbiguousMatchException` 후보별 격리. xUnit 128개 통과 및 3개 프로젝트 Release 빌드 경고/오류 0개 확인(`Assembly-CSharp` 미참조 확인, 게임 미실행). 직전 `v0.5.1`(`2026-12-26`): 예약명/끝 점·공백 방어, `File.Replace` 원자적 교체, 파괴 싱글턴 가드, 캐시 무결성/경고 스로틀링, xUnit 108개 통과, 게임 부팅·패치 바인딩 1회·곡 1개 변환(99노트) 및 해석기 대조(무작위 7,700개 차이 0.00ms, 공식 836개 왕복 점검) 확인. 직전 `v0.5.0`(`2026-12-26`): 게임 실행에서 `ForceLoadCustomSongsPatch bound` 1회 출력·곡 1개 변환(99노트, 실패 0, 206ms) 확인.
+- **검증 상태 (`2027-01-02`, 10회차 풀코스 리팩토링·감사):** Build ID `27282936` 재대조(`StateFlags=4`, `AutoUpdateBehavior=1`), `SmokeTest.cs` FMOD/타입 캐싱 및 null·생존 가드, `ChartConversion.HasTxtExtension` 공통 헬퍼 통합, `HwaCacheStore.TryDeleteIfExists`·NUL 거부(`IndexOfAny`), `UnbeatableExporter.ReplaceFileAtomically`/`TryDeleteTempFile` 단일 `FileInfo` 조회, CLI 상수 추출·`--creator` 트리밍, `HwaSongLoader.TryCopyOptionalMedia`/`ResolveDifficulty`/`FindStageCover` 예외 격리, `tools/smoke/run.py` 폴더 생성·로그 읽기 격리 및 `test_run.py` 추가, `BmsParser.ParseContent` 비지시어 줄 무할당 스킵·`#BPM` 중복 접두사 비교 제거, 다국어 README `SmokeTest` 섹션 동기화. xUnit 207개·Python 5개 통과, 3개 프로젝트 Release 빌드(`-warnaserror`) 경고/오류 0개 확인(게임 미실행). 직전 `v0.7.0`(`2027-01-02`): 내장 무인 점검(`SmokeTest.cs`) 게임 PASS(변환곡 99노트, 12초 재생).
 
 ## 핵심 불변 규칙 (Always-On Invariants)
 
@@ -36,6 +36,8 @@ UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.7.0`, `net472`), 독립 C
 - **MelonLoader 모드 빌드 (`net472`):**
   `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release /t:Build /v:minimal /nologo`
   (다른 경로 지정: `/p:GameDir="D:\Games\UNBEATABLE"`)
+- **Python 스모크 설정 테스트 (게임 미실행):**
+  `python -m unittest discover -s tools/smoke -p "test_*.py" -v`
 - **무인 실기 점검 (약 1분 30초, 무음, 종료 코드 `0` = 통과):** `python tools/smoke/run.py --dll "UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll"` — 모드 설정 `SmokeTest`를 켜고 게임을 띄워 모드 안의 `SmokeTest.cs`가 변환 곡을 플레이하고 노트가 나오는지 보게 한 뒤, 게임을 끄고 설정을 되돌린다. `v0.7.0`부터 모드에 들어 있으며 그 전 DLL에는 없다. `v0.7.0`은 2027-01-02 PASS(변환곡 99노트, 12초 재생).
 - **로컬 배포 경로:** `UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll` → `H:\steam\steamapps\common\UNBEATABLE\Mods\` (게임 DLL·`.pdb` 제외)
 

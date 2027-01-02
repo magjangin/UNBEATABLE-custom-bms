@@ -25,6 +25,14 @@ public static partial class ChartConversion
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
+    /// <summary>
+    /// True when <paramref name="path"/> ends with ".txt" (case-insensitive). Unlike <see cref="IsAudioFile"/>
+    /// and <see cref="IsBmsFile"/>, macOS AppleDouble files ("._*.txt") are included so stale-chart and orphan
+    /// cleanup still remove them.
+    /// </summary>
+    internal static bool HasTxtExtension(string path) =>
+        !string.IsNullOrEmpty(path) && path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsAudioFile(string path) => HasExtension(path, AudioExtensions);
 
     public static bool IsBmsFile(string path) => HasExtension(path, BmsExtensions);
@@ -158,18 +166,33 @@ public static partial class ChartConversion
     {
         if (string.IsNullOrWhiteSpace(songDir) || stageCoverFileNames == null) return null;
 
-        string dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
+        string dirFull;
+        try
+        {
+            dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+        {
+            return null;
+        }
 
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
 
-            string candidate = Path.Combine(songDir, fileName);
-            string candidateFull = Path.GetFullPath(candidate);
-            if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
-            if (File.Exists(candidate)) return candidate;
+            try
+            {
+                string candidate = Path.Combine(songDir, fileName);
+                string candidateFull = Path.GetFullPath(candidate);
+                if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                continue;
+            }
         }
 
         return null;
@@ -196,7 +219,7 @@ public static partial class ChartConversion
 
         foreach (var path in existingOutFiles)
         {
-            if (string.IsNullOrEmpty(path) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!HasTxtExtension(path)) continue;
             if (!keep.Contains(Path.GetFileName(path)))
                 stale.Add(path);
         }
@@ -213,7 +236,7 @@ public static partial class ChartConversion
 
         foreach (var path in existingOutFiles)
         {
-            if (string.IsNullOrEmpty(path) || !path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!HasTxtExtension(path)) continue;
             if (preservedDifficulties.Contains(Path.GetFileNameWithoutExtension(path)))
                 return true;
         }

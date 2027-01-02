@@ -210,7 +210,7 @@ public static class HwaSongLoader
         for (int i = 0; i < existingOutFiles.Length; i++)
         {
             string fileName = Path.GetFileName(existingOutFiles[i]);
-            if (fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            if (ChartConversion.HasTxtExtension(fileName))
                 names.Add(fileName);
         }
         return names;
@@ -282,7 +282,8 @@ public static class HwaSongLoader
             Claimed[entry.Difficulty] = entry.BmsName;
             Preserved.Remove(entry.Difficulty);
             NextCache[entry.Difficulty] = entry;
-            StageCovers.Add(entry.StageCoverFile);
+            if (!string.IsNullOrWhiteSpace(entry.StageCoverFile))
+                StageCovers.Add(entry.StageCoverFile);
         }
     }
 
@@ -425,8 +426,12 @@ public static class HwaSongLoader
 
     private static void RemoveStaleMediaIfExists(string dest, string fileName, string songName, MelonLogger.Instance logger)
     {
-        if (File.Exists(dest) && TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
+        if (HwaCacheStore.TryDeleteIfExists(
+            dest,
+            (_, ex) => logger.Warning($"'{songName}': could not remove stale '{fileName}' ({ex.Message}) - continuing.")))
+        {
             logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
+        }
     }
 
     private static void TryCopyOptionalMedia(string src, string dest, string songName, string fileName, MelonLogger.Instance logger)
@@ -435,7 +440,7 @@ public static class HwaSongLoader
         {
             ChartConversion.CopyIfChanged(src, dest);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
         {
             logger.Warning($"'{songName}': could not copy optional '{fileName}' ({ex.Message}) - continuing.");
         }
