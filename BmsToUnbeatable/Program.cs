@@ -138,38 +138,28 @@ static bool TryParseArguments(string[] args, out CliOptions options, out int exi
         if (TryHandleMetaFlag(args[i]))
             return false;
 
-        switch (args[i])
+        bool known = args[i] switch
         {
-            case "--out":
-                if (!TryReadOptionValue(args, ref i, "--out", out outRoot))
-                {
-                    exitCode = 1;
-                    return false;
-                }
-                break;
-            case "--difficulty":
-                if (!TryReadOptionValue(args, ref i, "--difficulty", out difficultyArg))
-                {
-                    exitCode = 1;
-                    return false;
-                }
-                break;
-            case "--creator":
-                if (!TryReadOptionValue(args, ref i, "--creator", out creator))
-                {
-                    exitCode = 1;
-                    return false;
-                }
-                break;
-            default:
-                Console.Error.WriteLine($"Unknown option: {args[i]}");
-                exitCode = 1;
-                return false;
+            "--out" => TryReadOptionValue(args, ref i, "--out", out outRoot),
+            "--difficulty" => TryReadOptionValue(args, ref i, "--difficulty", out difficultyArg),
+            "--creator" => TryReadOptionValue(args, ref i, "--creator", out creator),
+            _ => RejectUnknownOption(args[i])
+        };
+        if (!known)
+        {
+            exitCode = 1;
+            return false;
         }
     }
 
     options = new CliOptions(args[0], args[1], args[2], outRoot, difficultyArg, creator);
     return true;
+}
+
+static bool RejectUnknownOption(string option)
+{
+    Console.Error.WriteLine($"Unknown option: {option}");
+    return false;
 }
 
 static bool TryReadOptionValue(string[] args, ref int index, string optionName, out string value)
