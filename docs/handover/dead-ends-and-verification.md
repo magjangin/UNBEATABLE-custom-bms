@@ -22,7 +22,8 @@
 - 게임 Mono에서 `Encoding.GetEncoding("shift_jis")`가 실패하는지(`I18N.CJK.dll` 부재는 실측), Shift-JIS 제목이 대체 문자로 보이는지
 - DepotDownloader 다운그레이드 기록 (현재 설치 폴더에서 미확인)
 
-- **`tools/smoke`에서 `ArcadeSongDatabase.PlaySong`을 쓰지 않는 이유:** 부르는 즉시 플레이 횟수가 사용자의 기록 파일에 저장된다. `LevelManager.LoadCustomArcadeLevel`은 곡만 연다. 그래도 게임을 켜고 아케이드 메뉴를 여는 것만으로 실행 횟수·플레이 시간이 늘고, 밀린 도전과제가 정산된다(평소에 게임을 켤 때와 같다).
+- **점검을 따로 넣는 도우미 모드로 두지 않는 이유 (`v0.7.0`에서 합침):** 예전 도우미(`zz_smoke_play.dll`)는 판정 뒤 스크립트가 게임을 강제로 끄는 것에 기댔고, 게임 타입을 직접 참조해 게임 업데이트 뒤에는 빌드부터 깨질 수 있었다.
+- **점검(`SmokeTest.cs`)에서 `ArcadeSongDatabase.PlaySong`을 쓰지 않는 이유:** 부르는 즉시 플레이 횟수가 사용자의 기록 파일에 저장된다. `LevelManager.LoadCustomArcadeLevel`은 곡만 연다. 그래도 게임을 켜고 아케이드 메뉴를 여는 것만으로 실행 횟수·플레이 시간이 늘고, 밀린 도전과제가 정산된다(평소에 게임을 켤 때와 같다).
 
 ## 3. 다음 작업자에게
 

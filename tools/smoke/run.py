@@ -1,5 +1,7 @@
-"""무인 실기 점검(약 1~2분, 무음): 게임을 켜 hwa 에서 변환된 곡을 플레이하고, 노트가 나오는지 확인한다.
-끝나면 게임을 끄고 도우미 모드를 지운다. 곡을 끝까지 치지 않으므로 점수는 남지 않는다.
+"""무인 실기 점검(약 1~2분, 무음): 모드의 SmokeTest 설정을 켜고 게임을 띄워, 모드가 변환된 곡을 스스로 플레이하고
+[SmokeTest] PASS/FAIL 을 남길 때까지 기다린다. 끝나면 게임을 끄고 설정을 되돌린다. --dll 로 넣은 DLL 은 그대로 남는다.
+점검은 모드 안(SmokeTest.cs)에 있으므로 따로 넣는 도우미 모드는 없다. v0.6.2 이하의 DLL 에는 이 기능이 없다.
+곡을 끝까지 치지 않으므로 점수는 남지 않는다.
 (실행 횟수·플레이 시간과 밀린 도전과제 정산은 평소에 게임을 켤 때처럼 저장된다.)
 
   python tools/smoke/run.py [--dll "<시험할 DLL>"] [--timeout 240]
@@ -15,14 +17,25 @@ import subprocess
 import sys
 import time
 
-HERE = pathlib.Path(__file__).resolve().parent
 EXE, APP_ID, MOD_DLL = 'UNBEATABLE.exe', 2240620, 'UNBEATABLE custom mode.dll'
+SECTION = '[UNBEATABLE_Custom_Mode]'
 
 
 def pid():
     out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {EXE}', '/FO', 'CSV', '/NH'], capture_output=True).stdout
     m = re.search(rb'^"[^"]+","(\d+)"', out, re.M)
     return int(m[1]) if m else None
+
+
+def switch_on(text):
+    """MelonPreferences.cfg(TOML)의 모드 절에서 SmokeTest 만 true 로 바꾼 글. 게임을 정상 종료한 적이 없으면 파일이 비어 있다."""
+    lines = text.splitlines()
+    if SECTION not in (x.strip() for x in lines):
+        return '\n'.join(lines + [SECTION, 'SmokeTest = true', ''])
+    start = next(i for i, x in enumerate(lines) if x.strip() == SECTION) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].lstrip().startswith('[')), len(lines))
+    body = [x for x in lines[start:end] if not re.match(r'\s*SmokeTest\s*=', x)]
+    return '\n'.join(lines[:start] + ['SmokeTest = true'] + body + lines[end:]) + '\n'
 
 
 def main():
@@ -34,17 +47,16 @@ def main():
     a = p.parse_args()
     if pid():
         sys.exit('게임이 이미 실행 중입니다. 끄고 다시 실행하세요.')
-    log = a.game / 'MelonLoader' / 'Latest.log'
-    driver = a.game / 'Mods' / 'zz_smoke_play.dll'
-    subprocess.run(['dotnet', 'build', str(HERE / 'smoke.csproj'), '-c', 'Release', '-v', 'q', '-nologo', f'-p:GameDir={a.game}'], check=True)
+    config, log = a.game / 'UserData' / 'MelonPreferences.cfg', a.game / 'MelonLoader' / 'Latest.log'
+    saved = config.read_bytes() if config.exists() else None
     game, seen, started = None, '', time.time()
     try:
+        config.write_text(switch_on((saved or b'').decode('utf-8-sig')), encoding='utf-8', newline='\n')
         if a.dll:
             shutil.copy2(a.dll, a.game / 'Mods' / MOD_DLL)
-        shutil.copy2(HERE / 'bin/Release/net472/zz_smoke_play.dll', driver)
         log.unlink(missing_ok=True)
         os.startfile(f'steam://rungameid/{APP_ID}')
-        while time.time() - started < a.timeout and not re.search(r'\[smoke\] (PASS|FAIL)', seen):
+        while time.time() - started < a.timeout and not re.search(r'\[SmokeTest\] (PASS|FAIL)', seen):
             time.sleep(1)
             now = pid()
             if game and not now:
@@ -58,10 +70,13 @@ def main():
                 if not pid():
                     break
                 time.sleep(0.5)
-        driver.unlink(missing_ok=True)
-    lines = [x for x in seen.splitlines() if '[smoke]' in x or 'Custom Mode v' in x or 'HwaSongLoader' in x or 'Exception' in x]
+        if saved is None:
+            config.unlink(missing_ok=True)
+        else:
+            config.write_bytes(saved)
+    lines = [x for x in seen.splitlines() if '[SmokeTest]' in x or 'Custom Mode v' in x or 'HwaSongLoader' in x or 'Exception' in x]
     print('\n'.join(lines[-12:]) or '모드 로그가 없습니다.')
-    if '[smoke] PASS' not in seen:
+    if '[SmokeTest] PASS' not in seen:
         sys.exit('FAIL 스모크가 PASS 까지 가지 못했습니다.')
 
 

@@ -43,13 +43,26 @@ public class UnbeatableModEntry : MelonMod
             "Prune Orphaned Songs",
             "Remove converted songs from CustomSongs when their hwa/<song> source folder has been deleted. Only folders this mod created (with a .hwa-cache file) are affected.");
 
+        var smokeTestEntry = prefs.CreateEntry(
+            "SmokeTest",
+            false,
+            "Smoke Test",
+            "Unattended check: on the next start the muted game plays one converted song by itself and logs [SmokeTest] PASS or FAIL. Leave it off to play normally.");
+
         if (unlockAllEntry.Value)
         {
             TryEnableUnlockAll(LoggerInstance);
         }
 
         HwaSongLoader.ConvertAll(LoggerInstance, pruneOrphansEntry.Value);
+
+        if (smokeTestEntry.Value)
+        {
+            SmokeTest.Begin(LoggerInstance);
+        }
     }
+
+    public override void OnLateUpdate() => SmokeTest.Tick();
 
     /// <summary>
     /// Unlocks whatever content is actually loaded (base roster + Deluxe Edition, menu palettes,
