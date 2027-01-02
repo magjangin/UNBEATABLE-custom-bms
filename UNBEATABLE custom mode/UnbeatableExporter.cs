@@ -65,9 +65,7 @@ public static class UnbeatableExporter
 
     private static void WriteHeader(StringBuilder sb, BmsChart chart, string songFolder, string audioFileName, string difficultyName, string creator)
     {
-        string fallbackTitle = string.IsNullOrWhiteSpace(songFolder)
-            ? ""
-            : BmsParser.Compose(GetFolderName(songFolder));
+        string fallbackTitle = BmsParser.Compose(GetFolderName(songFolder));
         string title = SanitizeHeaderValue(string.IsNullOrWhiteSpace(chart.Title)
             ? (string.IsNullOrWhiteSpace(fallbackTitle) ? "Untitled" : fallbackTitle)
             : chart.Title);

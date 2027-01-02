@@ -282,7 +282,8 @@ public static class HwaSongLoader
             Claimed[entry.Difficulty] = entry.BmsName;
             Preserved.Remove(entry.Difficulty);
             NextCache[entry.Difficulty] = entry;
-            StageCovers.Add(entry.StageCoverFile);
+            if (!string.IsNullOrWhiteSpace(entry.StageCoverFile))
+                StageCovers.Add(entry.StageCoverFile);
         }
     }
 
