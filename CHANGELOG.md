@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.7.2] - 2027-01-02
 
 플레이 동작은 그대로이며, 10회차 풀코스 리팩토링·감사 재실행(중복 제거·성능·경계 방어·빌드 경로 비노출·테스트 보강·문서 동기화) 변경입니다. (오프라인 빌드·단위 테스트 검증, 이번 회차 실기 게임 실행 점검은 미실시)
 
