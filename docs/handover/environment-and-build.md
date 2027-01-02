@@ -36,8 +36,8 @@
   - 컴파일 참조: `MelonLoader.dll`·`0Harmony.dll`(HarmonyX `2.10.2`)·`UnityEngine.dll`·`UnityEngine.CoreModule.dll`. **`Assembly-CSharp.dll`은 일부러 참조하지 않는다**(풀코스 5회차, 게임 타입은 런타임 리플렉션). 시그니처 확인용 디컴파일 대상은 여전히 `H:\steam\steamapps\common\UNBEATABLE\UNBEATABLE_Data\Managed\Assembly-CSharp.dll`.
 - **프로젝트 타깃 및 구성:**
   - `UNBEATABLE custom mode\UNBEATABLE custom mode.csproj`: `net472` (구형 csproj, `LangVersion 10.0`, `<GameDir>` 조건부 기본값 및 `MSB3270` 경고 해소)
-  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.7.0</Version>`, `ModMetadata.cs` 포함 8개 공유 파일 링크)
-  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 9개를 링크하여 188개 테스트 직접 검증)
+  - `BmsToUnbeatable\BmsToUnbeatable.csproj`: `net10.0` (SDK 스타일, `<Version>0.7.0</Version>`, `ModMetadata.cs` 포함 9개 공유 파일 링크)
+  - `UNBEATABLE.Tests\UNBEATABLE.Tests.csproj`: `net8.0` xUnit (`UNBEATABLE custom mode/`의 순수 C# 파일 10개를 링크하여 188개 테스트 직접 검증)
 - **디컴파일 원칙:** 디컴파일본은 이 저장소에 두지 않으며, 아래 명령으로 즉시 시그니처를 확인한다.
   ```powershell
   ilspycmd -t <TypeName> "<GameDir>\UNBEATABLE_Data\Managed\Assembly-CSharp.dll"

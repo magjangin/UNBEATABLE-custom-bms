@@ -37,7 +37,7 @@
   - `#WAV` ID 길이에 따라 `CellWidth`(2 또는 3+)가 결정되더라도, 채널 `03`(16진 BPM)은 항상 2자리, `08`/`09`는 각각 `#BPM`/`#STOP` 키 길이(`BpmCellWidth`/`StopCellWidth`)를 사용한다.
   - `BmsTiming`은 평탄 배열 + O(log N) 이진 탐색 `GetTime` 및 `BpmTimeline` 중복 압축을 수행하며, 동일 `Frac`의 BPM-before-STOP 및 `ArrivalTime`/`DepartureTime` 분리를 보장한다.
   - `UnbeatableExporter`는 단일 `StringBuilder` 스트리밍, 무할당 정렬, 메타데이터 개행 새니타이징, `.tmp` 원자적 쓰기를 수행한다.
-- **순수 로직 분리 (`ChartConversion.cs`, `HwaCache.cs`, `ModMetadata.cs`):**
+- **순수 로직 분리 (`ChartConversion.cs`, `ChartConversion.Files.cs`, `HwaCache.cs`, `ModMetadata.cs`):**
   - 난이도 판별·음원 선택·노트/홀드 페어링·채널 18 수집·캐시 직렬화·버전 상수를 Unity/MelonLoader 의존 없는 순수 C# 파일로 분리해 `UNBEATABLE.Tests`에서 직접 링크해 검증한다.
 
 ## 2. 핵심 훅 시그니처와 주입 파이프라인
@@ -49,8 +49,8 @@
   - `Arcade.UI.SongSelect.ArcadeSongDatabase.Awake()` (`[HarmonyPrepare]` + `[HarmonyTargetMethod]` + `Prefix` + 방어적 `Postfix`). 풀코스 5회차부터 타입은 `UnbeatableModEntry.ResolveGameType`으로 런타임에 찾고(네임스페이스 이동 시 단순 이름 폴백), `Awake`는 매개변수 없는 오버로드만 찾으며(`Type.EmptyTypes`, 오버로드가 생겨도 정적 초기화에서 `AmbiguousMatchException`이 나지 않게), `Prefix(object __instance)`/`Postfix(object __instance)`는 `UnityEngine.Component`로 생존 여부를 확인한다. HarmonyX `2.10.2`는 클래스 인스턴스의 `__instance`를 타입 검사 없이 `ldarg.0`으로 넘긴다(`HarmonyManipulator` 디컴파일 실측).
   - 내부 필드/프로퍼티: `_loadCustomSongs` (`bool`), `customCategory` (`private static`), `SelectableCategories` (`List<BeatmapIndex.Category>`)
 - **주요 소스 파일:**
-  - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `SmokeTest.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsParser.cs`, `BmsTiming.cs`, `Polyfills.cs`
-  - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsParser`, `BmsTiming`, `ChartConversion`, `UnbeatableExporter` 링크)
+  - **모드 (`UNBEATABLE custom mode\`):** `ModMetadata.cs`, `Main.cs`, `Patches.cs`, `SmokeTest.cs`, `HwaSongLoader.cs`, `HwaCache.cs`, `ChartConversion.cs`, `ChartConversion.Files.cs`, `UnbeatableExporter.cs`, `BmsChart.cs`, `BmsControlFlow.cs`, `BmsParser.cs`, `LegacyTextDecoder.cs`, `BmsTiming.cs`, `Polyfills.cs`
+  - **CLI (`BmsToUnbeatable\`):** `Program.cs` (모드의 `ModMetadata`, `BmsChart`, `BmsControlFlow`, `BmsParser`, `LegacyTextDecoder`, `BmsTiming`, `UnbeatableExporter`, `ChartConversion`, `ChartConversion.Files` 링크)
   - **단위 테스트 (`UNBEATABLE.Tests\`):** `BmsConversionTests.*.cs`(파서·박자·내보내기·곡 폴더·캐시·전체 흐름), `TestModuleInit.cs` (188개 테스트)
 - **게임이 커스텀 차트를 읽는 규칙 (`ilspycmd` 실측, 풀코스 4회차):** `ArcadeSongDatabase.LoadCustoms()`는 `CustomSongs`의 하위 폴더마다 `cover.png`·`video.mp4`·`video.webm`(둘 다 있으면 `webm`)과 `*.txt`를 읽고, 첫 `.txt`로 `BeatmapIndex.Song.CreateCustomSong`(곡 이름 `CUSTOM_<폴더명>`, 음원은 첫 `.txt`의 `AudioFilename`)을 만든 뒤 `.txt`마다 `AddBeatmapToCustomSong(beatmap, filePath, fileName)`을 부른다. 이 메서드는 **파일 이름**(소문자)에 들어 있는 `BeatmapIndex.difficulties` 첫 항목을 난이도로 쓰며, 없으면 `"Invalid difficulty"`, 같은 난이도가 이미 있으면 `"Duplicate difficulty"`를 던지고 `LoadCustoms()`가 삼킨다. `.txt` 안의 `Version:`은 난이도에 쓰이지 않는다. 그래서 모드는 항상 `<SelectableDifficulties 중 하나>.txt`로 내보내고, CLI는 목록 밖 `--difficulty`에 "다른 난이도로 붙거나 조용히 빠진다"고 경고한다.
 - **MelonPreferences (`Main.cs`, 카테고리 `UNBEATABLE_Custom_Mode`):** `UnlockAll`(기본 `true`), `PruneOrphanedSongs`(기본 `true`, 풀코스 3회차), `SmokeTest`(기본 `false`, `v0.7.0`)

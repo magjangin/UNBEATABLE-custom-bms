@@ -24,12 +24,12 @@ public static class BmsParser
         return channels;
     }
 
-    /// <summary>
-    /// 곡 파일(채보·이미지·info.txt)을 읽습니다. File.ReadAllBytes는 쓰기 공유를 허용하지 않아, 편집기나 변환기가 파일을 열어 둔 동안
-    /// 곡을 고르면 "다른 프로세스에서 사용 중"으로 실패했습니다.
-    /// </summary>
     private const int MaxInitialReadBufferBytes = 1024 * 1024;
 
+    /// <summary>
+    /// Reads a file while allowing concurrent writers/deleters. File.ReadAllBytes denies write sharing,
+    /// so a chart or cache kept open in an editor would fail with a sharing violation.
+    /// </summary>
     internal static byte[] ReadAllBytesShared(string path)
     {
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))

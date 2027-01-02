@@ -17,6 +17,7 @@
     <Compile Include="..\UNBEATABLE custom mode\BmsTiming.cs" Link="Linked\BmsTiming.cs" />
     <Compile Include="..\UNBEATABLE custom mode\UnbeatableExporter.cs" Link="Linked\UnbeatableExporter.cs" />
     <Compile Include="..\UNBEATABLE custom mode\ChartConversion.cs" Link="Linked\ChartConversion.cs" />
+    <Compile Include="..\UNBEATABLE custom mode\ChartConversion.Files.cs" Link="Linked\ChartConversion.Files.cs" />
   </ItemGroup>
 
 </Project>

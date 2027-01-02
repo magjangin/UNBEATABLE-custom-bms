@@ -8,6 +8,22 @@ All notable changes to this project will be documented in this file.
 - 무인 점검(스모크 테스트)을 모드 안에 합쳤습니다. 설정 `SmokeTest`를 `true`로 바꾸고 게임을 켜면 모드가 소리 없이 아케이드 메뉴를 열고 변환된 곡 하나를 12초 동안 플레이한 뒤, 로그에 `[SmokeTest] PASS` 또는 `FAIL`을 남기고 메뉴로 돌아갑니다. 기본은 꺼짐이고, 꺼져 있으면 아무 일도 하지 않습니다.
 - 점검할 때 `Mods`에 잠깐 넣던 도우미 모드(`zz_smoke_play.dll`)는 없앴습니다. `tools/smoke/run.py`는 이제 설정만 켜고 끕니다.
 
+## [0.6.3] - 2027-01-02
+
+플레이 동작은 그대로입니다.
+
+### 리팩토링 · 최적화
+- 664줄이던 `ChartConversion.cs`를 차트 변환 로직(`ChartConversion.cs`, 406줄)과 파일·폴더·에셋 도우미(`ChartConversion.Files.cs`, 265줄)로 나눴습니다(공개 API 동일).
+- `HwaSongLoader.ConvertOne`의 캐시 적중 확인에서 기존 `.txt` 파일명 집합을 재사용하고, `SyncCover`·`SyncOptionalMedia`의 오래된 미디어 삭제 로직을 `RemoveStaleMediaIfExists`로 통합했습니다.
+- `ChartConversion.CopyIfChanged`와 `HwaCacheStore.TryDelete`에서 중복 `File.Exists` 호출을 단일 `FileInfo` 조회로 줄였습니다.
+- `BmsParser.cs`의 `MaxInitialReadBufferBytes` 위에 잘못 놓여 있던 XML 주석(`info.txt` 언급 포함)을 `ReadAllBytesShared`로 옮기고 현재 용도에 맞게 정리했습니다.
+
+### 수정
+- `BmsToUnbeatable` CLI의 `--difficulty " auto "`처럼 앞뒤 공백이 붙은 `auto` 값도 `TryNormalizeDifficulty`와 동일하게 트리밍하여 인식하도록 수정했습니다.
+
+### 확인
+- xUnit 단위 시험 188개 통과, CLI Release 빌드(`-warnaserror`) 경고·오류 0개, MelonLoader 모드(`net472`) Release 빌드 성공. Build ID `27282936` 일치 확인.
+
 ## [0.6.2] - 2027-01-02
 
 플레이 동작은 그대로입니다.
