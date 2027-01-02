@@ -191,8 +191,19 @@ public static class HwaCacheStore
         return true;
     }
 
-    internal static bool TryDelete(string path, Action<string, Exception> onDeleteFailed)
+    internal static bool TryDelete(string path, Action<string, Exception> onDeleteFailed) =>
+        TryDeleteCore(path, onDeleteFailed, out _);
+
+    /// <summary>
+    /// Deletes <paramref name="path"/> if it exists (clearing read-only first) with a single <see cref="FileInfo"/>
+    /// check. Returns true only when the file actually existed and was deleted.
+    /// </summary>
+    internal static bool TryDeleteIfExists(string path, Action<string, Exception> onDeleteFailed) =>
+        TryDeleteCore(path, onDeleteFailed, out bool deleted) && deleted;
+
+    private static bool TryDeleteCore(string path, Action<string, Exception> onDeleteFailed, out bool deleted)
     {
+        deleted = false;
         try
         {
             if (string.IsNullOrWhiteSpace(path)) return true;
@@ -201,6 +212,7 @@ public static class HwaCacheStore
             if (info.IsReadOnly)
                 info.IsReadOnly = false;
             info.Delete();
+            deleted = true;
             return true;
         }
         catch (Exception ex)
@@ -225,7 +237,7 @@ public static class HwaCacheStore
     private static bool IsManagedBaseFileName(string name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        if (ChartConversion.HasTxtExtension(name))
             return true;
 
         foreach (var media in MirroredMediaFileNames)

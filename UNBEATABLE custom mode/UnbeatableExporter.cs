@@ -202,9 +202,11 @@ public static class UnbeatableExporter
         if (string.IsNullOrWhiteSpace(tmpPath)) return;
         try
         {
-            if (!File.Exists(tmpPath)) return;
-            ClearReadOnly(tmpPath);
-            File.Delete(tmpPath);
+            var info = new FileInfo(tmpPath);
+            if (!info.Exists) return;
+            if (info.IsReadOnly)
+                info.IsReadOnly = false;
+            info.Delete();
         }
         catch { /* best-effort cleanup */ }
     }
