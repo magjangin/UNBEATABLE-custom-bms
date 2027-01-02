@@ -18,6 +18,16 @@ public sealed partial class BmsConversionTests
         Assert.StartsWith("#TITLE 봄날", BmsParser.ReadBmsText(path));
     }
 
+    [Theory]
+    [InlineData('\u3000')]
+    [InlineData('\u00A0')]
+    public void Parser_ReadsHeadersSeparatedByFullWidthBlanks(char blank)
+    {
+        var chart = BmsParser.ParseContent($"#BPM{blank}160\n#WAV01{blank}Default.wav\n#00011:01000100\n");
+        Assert.Equal(160, chart.InitialBpm, 3);
+        Assert.Equal(new[] { "01", "00", "01", "00" }, chart.GetChannel(0, "11"));
+    }
+
     [Fact]
     public void Parser_MergesDuplicateMeasureChannelLinesUsingLcm()
     {
