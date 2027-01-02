@@ -33,11 +33,14 @@ internal static class SmokeTest
     private const BindingFlags AnyMember =
         BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
+    private static readonly object[] MasterBusNameArgs = { "bus:/" };
+    private static readonly object[] ZeroVolumeArgs = { 0f };
+
     private static MelonLogger.Instance _log;
     private static Step _step;
     private static float _stepStart;
-    private static Type _levelManager, _controllerType, _databaseType;
-    private static MethodInfo _getBus;
+    private static Type _levelManager, _controllerType, _databaseType, _jeffBezosType;
+    private static MethodInfo _getBus, _setVolume;
     private static bool _muted;
     private static object _controller;
     private static string _songPath, _chartFile;
@@ -51,7 +54,15 @@ internal static class SmokeTest
         _log = logger;
         Enabled = true;
         _stepStart = Time.realtimeSinceStartup;
-        _getBus = Type.GetType("FMODUnity.RuntimeManager, FMODUnity", throwOnError: false)?.GetMethod("GetBus", new[] { typeof(string) });
+        try
+        {
+            _getBus = Type.GetType("FMODUnity.RuntimeManager, FMODUnity", throwOnError: false)
+                ?.GetMethod("GetBus", new[] { typeof(string) });
+        }
+        catch (Exception)
+        {
+            _getBus = null;
+        }
         _log.Msg("[SmokeTest] Unattended check is on: the game stays muted and plays one converted song by itself. Set SmokeTest = false to play normally.");
     }
 
@@ -110,7 +121,7 @@ internal static class SmokeTest
 
             case Step.Stage:
                 _controller = Object.FindFirstObjectByType(_controllerType);
-                if (_controller != null) Go(Step.Start);
+                if (_controller is Object controllerObject && controllerObject != null) Go(Step.Start);
                 else FailAfter(elapsed, $"the play scene did not open ({_songPath})");
                 return;
 
@@ -141,7 +152,12 @@ internal static class SmokeTest
         // Only folders this mod converted carry .hwa-cache; other custom songs are not ours to judge.
         var songs = ((IDictionary)Get(FindDatabase(), "SongDatabase")).Values.Cast<object>().ToList();
         var custom = songs.Where(item => Is(item, "CustomSong")).ToList();
-        var mine = custom.Where(item => File.Exists(Path.Combine((string)Get(Get(item, "Song"), "CustomPath"), ".hwa-cache"))).ToList();
+        var mine = custom.Where(item =>
+        {
+            string customPath = Get(Get(item, "Song"), "CustomPath") as string;
+            return !string.IsNullOrWhiteSpace(customPath) &&
+                File.Exists(Path.Combine(customPath, HwaCacheStore.CacheFileName));
+        }).ToList();
         _log.Msg($"[SmokeTest] {songs.Count} charts listed, {custom.Count} custom, {mine.Count} converted by this mod");
         if (mine.Count == 0)
         {
@@ -190,8 +206,11 @@ internal static class SmokeTest
         if (_getBus == null) return;
         try
         {
-            object bus = _getBus.Invoke(null, new object[] { "bus:/" });
-            bus.GetType().GetMethod("setVolume").Invoke(bus, new object[] { 0f });
+            object bus = _getBus.Invoke(null, MasterBusNameArgs);
+            if (bus == null) return;
+            _setVolume ??= bus.GetType().GetMethod("setVolume", new[] { typeof(float) });
+            if (_setVolume == null) return;
+            _setVolume.Invoke(bus, ZeroVolumeArgs);
             _muted = true;
         }
         catch (Exception)
@@ -203,7 +222,7 @@ internal static class SmokeTest
     private static object FindDatabase() => Get(_databaseType, "Instance") is Object database && database != null ? database : null;
 
     private static bool OpenArcadeMenu() =>
-        Call(_levelManager, "LoadLevel", Get(Resolve("JeffBezosController", "JeffBezosController"), "arcadeMenuScene")) is true;
+        Call(_levelManager, "LoadLevel", Get(_jeffBezosType ??= Resolve("JeffBezosController", "JeffBezosController"), "arcadeMenuScene")) is true;
 
     private static int NotesLeft() => ((ICollection)Get(_controller, "notes")).Count;
 
