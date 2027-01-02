@@ -25,6 +25,10 @@
 - **수록곡 및 컨텐츠 자동 해금 (`UnlockAll` 설정 지원)**
   - 기본값으로 로드된 기본 수록곡, 디럭스 에디션 곡, 난이도, 메뉴 팔레트, 리듬 씬을 자동 해금합니다.
   - `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `UnlockAll = true / false`로 켜고 끌 수 있습니다. (디스크에 `.dlc`가 없는 미보유 DLC는 해금할 수 없습니다.)
+- **무인 점검 (`SmokeTest` 설정, 기본 꺼짐)**
+  - `UserData/MelonPreferences.cfg`의 `[UNBEATABLE_Custom_Mode]` → `SmokeTest = true`로 바꾸고 게임을 켜면, 모드가 소리 없이 변환된 곡 하나를 스스로 플레이해 보고 `MelonLoader/Latest.log`에 `[SmokeTest] PASS` 또는 `FAIL`을 남긴 뒤 메뉴로 돌아갑니다(약 1분). 게임이 업데이트된 뒤 모드가 여전히 되는지 볼 때 씁니다. 다 보았으면 `false`로 되돌리세요.
+  - 설정 항목은 모드를 넣고 게임을 한 번 정상 종료하면 생깁니다. 아직 없으면 절 이름(`[UNBEATABLE_Custom_Mode]`)과 `SmokeTest = true` 두 줄을 직접 적어도 됩니다.
+  - 곡을 끝까지 치지 않아 점수는 남지 않습니다. 실행 횟수와 플레이 시간은 평소에 게임을 켤 때처럼 기록됩니다.
 - **BGA 및 커버 이미지 연동·정리**
   - `cover.png`(없으면 BMS 헤더의 `#STAGEFILE` `.png` 자동 폴백), `video.mp4`, `video.webm`이 있으면 함께 복사되며, 원본 폴더에서 삭제되거나 다른 음원으로 교체되면 `CustomSongs` 쪽 구버전 파일도 자동 정리됩니다.
 - **독립형 CLI 변환 프로그램 (`BmsToUnbeatable`)**

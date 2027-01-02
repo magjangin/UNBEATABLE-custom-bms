@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2027-01-02
+
+### 추가
+- 무인 점검(스모크 테스트)을 모드 안에 합쳤습니다. 설정 `SmokeTest`를 `true`로 바꾸고 게임을 켜면 모드가 소리 없이 아케이드 메뉴를 열고 변환된 곡 하나를 12초 동안 플레이한 뒤, 로그에 `[SmokeTest] PASS` 또는 `FAIL`을 남기고 메뉴로 돌아갑니다. 기본은 꺼짐이고, 꺼져 있으면 아무 일도 하지 않습니다.
+- 점검할 때 `Mods`에 잠깐 넣던 도우미 모드(`zz_smoke_play.dll`)는 없앴습니다. `tools/smoke/run.py`는 이제 설정만 켜고 끕니다.
+
 ## [0.6.2] - 2027-01-02
 
 플레이 동작은 그대로입니다.

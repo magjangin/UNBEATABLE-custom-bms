@@ -73,6 +73,7 @@
     <Compile Include="HwaCache.cs" />
     <Compile Include="HwaSongLoader.cs" />
     <Compile Include="Patches.cs" />
+    <Compile Include="SmokeTest.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
