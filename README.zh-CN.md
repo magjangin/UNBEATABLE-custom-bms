@@ -27,6 +27,10 @@
 - **自动解锁收录曲目及内容（支持 `UnlockAll` 设置）**
   - 默认会自动解锁已加载的基础收录曲目、豪华版曲目、难度、菜单配色和节奏场景。
   - 可以通过 `UserData/MelonPreferences.cfg` 中的 `[UNBEATABLE_Custom_Mode]` → `UnlockAll = true / false` 开启或关闭。（磁盘上没有 `.dlc` 的未拥有 DLC 无法解锁。）
+- **无人值守自检（`SmokeTest` 设置，默认关闭）**
+  - 将 `UserData/MelonPreferences.cfg` 中的 `[UNBEATABLE_Custom_Mode]` → `SmokeTest = true` 后启动游戏，模组会静音自动游玩一首已转换的曲目，在 `MelonLoader/Latest.log` 中记录 `[SmokeTest] PASS` 或 `FAIL` 后返回菜单（约 1 分钟）。用于在游戏更新后检查模组是否仍然正常。检查结束后请改回 `false`。
+  - 安装模组并正常退出一次游戏后会自动生成该配置项；若尚未生成，也可以手动添加 `[UNBEATABLE_Custom_Mode]` 与 `SmokeTest = true` 两行。
+  - 不会打完整首曲目，因此不会保存分数；启动次数和游玩时间会像平时启动游戏一样正常记录。
 - **BGA 与封面图的关联和清理**
   - 如果存在 `cover.png`（缺失时自动回退到 BMS 头部 `#STAGEFILE` 指定的 `.png`）、`video.mp4`、`video.webm`，会一并复制；当它们从源文件夹中删除或被替换为其他音频时，`CustomSongs` 一侧的旧版本文件也会被自动清理。
 - **独立 CLI 转换程序（`BmsToUnbeatable`）**
