@@ -440,7 +440,7 @@ public static class HwaSongLoader
         {
             ChartConversion.CopyIfChanged(src, dest);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
         {
             logger.Warning($"'{songName}': could not copy optional '{fileName}' ({ex.Message}) - continuing.");
         }

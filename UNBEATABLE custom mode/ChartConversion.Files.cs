@@ -166,18 +166,33 @@ public static partial class ChartConversion
     {
         if (string.IsNullOrWhiteSpace(songDir) || stageCoverFileNames == null) return null;
 
-        string dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
+        string dirFull;
+        try
+        {
+            dirFull = Path.GetFullPath(songDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+        {
+            return null;
+        }
 
         foreach (var name in stageCoverFileNames)
         {
             string fileName = ResolveStageCoverFileName(name);
             if (fileName == null) continue;
 
-            string candidate = Path.Combine(songDir, fileName);
-            string candidateFull = Path.GetFullPath(candidate);
-            if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
-            if (File.Exists(candidate)) return candidate;
+            try
+            {
+                string candidate = Path.Combine(songDir, fileName);
+                string candidateFull = Path.GetFullPath(candidate);
+                if (!candidateFull.StartsWith(dirFull, PathComparison)) continue;
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                continue;
+            }
         }
 
         return null;
