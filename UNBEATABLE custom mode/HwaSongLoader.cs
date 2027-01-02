@@ -53,7 +53,7 @@ public static class HwaSongLoader
         }
 
         var sw = Stopwatch.StartNew();
-        if (!TryPrepareDirectories(gameRoot, persistentData, logger, out string hwaRoot, out string customSongsRoot, out bool hwaRootExisted, out string[] songDirs))
+        if (!TryPrepareDirectories(gameRoot, persistentData, logger, out _, out string customSongsRoot, out bool hwaRootExisted, out string[] songDirs))
             return;
 
         var stats = new ConversionStats { SongFolders = songDirs.Length };
