@@ -282,4 +282,31 @@ public sealed partial class BmsConversionTests
         Assert.NotNull(warning);
         Assert.Contains("outside the 1-6 difficulty range", warning);
     }
+
+    [Fact]
+    public void ResolveDifficulty_OverflowingTrailingDigits_WarnsOutOfRange()
+    {
+        string warning = null;
+        string actual = ChartConversion.ResolveDifficulty(
+            Path.Combine(_tempDir, "hwa999999999999999999999.bms"),
+            "OverflowDiff",
+            msg => warning = msg);
+
+        Assert.Equal(ChartConversion.FallbackDifficulty, actual);
+        Assert.NotNull(warning);
+        Assert.Contains("999999999999999999999", warning);
+        Assert.Contains("outside the 1-6 difficulty range", warning);
+    }
+
+    [Fact]
+    public void FindStageCover_DeduplicatesRepeatedCandidatesAndFindsLaterCover()
+    {
+        string dir = Path.Combine(_tempDir, "StageDedup");
+        Directory.CreateDirectory(dir);
+        string later = Path.Combine(dir, "later.png");
+        File.WriteAllBytes(later, new byte[] { 1 });
+
+        var candidates = new[] { "missing.png", "MISSING.PNG", "missing.png", "other.png", "other.png", "later.png" };
+        Assert.Equal(later, ChartConversion.FindStageCover(dir, candidates));
+    }
 }

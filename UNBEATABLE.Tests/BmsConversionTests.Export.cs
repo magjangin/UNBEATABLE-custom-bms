@@ -381,4 +381,52 @@ public sealed partial class BmsConversionTests
         var onlyLine = Assert.Single(hitObjects);
         Assert.StartsWith("200,192,400,1,0,", onlyLine);
     }
+
+    [Fact]
+    public void BuildNotes_PreservesOrderForBothSortedTapsAndOverlappingHolds()
+    {
+        string tapOnly = """
+            #BPM 120
+            #WAV01 Default.wav
+            #00011:01010101
+            #00012:01000100
+            """;
+        var tapChart = BmsParser.ParseContent(tapOnly);
+        var tapNotes = ChartConversion.BuildNotes(tapChart, new BmsTiming(tapChart), "TapOnly");
+        Assert.Equal(6, tapNotes.Count);
+        for (int i = 1; i < tapNotes.Count; i++)
+            Assert.True(tapNotes[i].TimeMs >= tapNotes[i - 1].TimeMs);
+
+        // Hold starts at 0ms and ends at 1500ms while taps occur at 500ms and 1000ms.
+        string overlapping = """
+            #BPM 120
+            #WAV01 Hold.wav
+            #WAV02 Hold_end.wav
+            #WAV03 Default.wav
+            #00011:01000002
+            #00012:00030300
+            """;
+        var holdChart = BmsParser.ParseContent(overlapping);
+        var holdNotes = ChartConversion.BuildNotes(holdChart, new BmsTiming(holdChart), "OverlappingHold");
+        Assert.Equal(3, holdNotes.Count);
+        Assert.True(holdNotes[0].IsHoldType);
+        Assert.Equal(0.0, holdNotes[0].TimeMs, 3);
+        Assert.Equal(1500.0, holdNotes[0].EndTimeMs!.Value, 3);
+        Assert.Equal(500.0, holdNotes[1].TimeMs, 3);
+        Assert.Equal(1000.0, holdNotes[2].TimeMs, 3);
+    }
+
+    [Fact]
+    public void UnbeatableExporter_ReplaceFileAtomically_MovesWhenTargetDoesNotExist()
+    {
+        string tmp = Path.Combine(_tempDir, "new_target.txt.tmp");
+        string target = Path.Combine(_tempDir, "new_target.txt");
+        File.WriteAllText(tmp, "payload");
+
+        UnbeatableExporter.ReplaceFileAtomically(tmp, target);
+
+        Assert.False(File.Exists(tmp));
+        Assert.True(File.Exists(target));
+        Assert.Equal("payload", File.ReadAllText(target));
+    }
 }
