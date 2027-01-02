@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+플레이 동작은 그대로이며, 10회차 풀코스 리팩토링·감사 재실행(중복 제거·성능·경계 방어·빌드 경로 비노출·테스트 보강·문서 동기화) 변경입니다. (오프라인 빌드·단위 테스트 검증, 이번 회차 실기 게임 실행 점검은 미실시)
+
+### 리팩토링 · 최적화
+- `SmokeTest.cs`: `StartSong()`의 3회 LINQ `.ToList()` 체인을 단일 루프로 통합하고, `FindDatabase()` null 방어·`HasModCache` 경로 예외 격리·`Begin(null)` 가드·`Judge()` `_controller` 생존 확인·`Get()` null owner 가드·`Mute()` `setVolume` 미존재 시 재탐색 방지(`_setVolumeLookupDone`)·`Call()` 메서드 이름 선검사로 불필요한 `GetParameters()` 할당 제거를 적용했습니다.
+- `BmsParser.cs`: `ParseDirectiveLine`을 ASCII 첫 글자 기반 `switch`로 리팩토링해 비대상 헤더 줄에서 최대 7회의 `StartsWith(..., OrdinalIgnoreCase)` 비교를 제거했습니다.
+- `HwaSongLoader.cs` / `BmsToUnbeatable/Program.cs`: `ExportChart`의 하드코딩 `"hwa"`를 `ModMetadata.Author` 상수로 통합하고, CLI `TryResolveDifficulty`에서 `--difficulty` 트리밍을 검증·경고·반환 전 단계에 일관되게 적용했습니다.
+- `HwaCache.cs`: 미디어 파일명 상수 및 `CacheDelimiterChars`를 클래스 상단으로 정리했습니다.
+- `ChartConversion.cs`: `PairAndResolveNotes`에서 단조 비감소 `TimeMs`를 추적해 이미 정렬된 채보의 불필요한 `O(N log N)` 정렬을 생략했습니다.
+- `ChartConversion.Files.cs`: `FindStageCover`의 경로 예외 필터를 `IsInvalidPathException` 헬퍼로 통합하고, 플랫폼 경로 비교(`PathComparison`) 기준으로 중복 `#STAGEFILE` 후보 재조회를 건너뛰도록 최적화했습니다.
+- `BmsToUnbeatable/BmsToUnbeatable.csproj`: `Deterministic` 및 `PathMap`을 추가해 CLI DLL(PDB 경로)에도 로컬 빌드 폴더 경로가 남지 않도록 정리했습니다.
+
+### 수정
+- `HwaCache.cs`: 수동 편집된 `.hwa-cache`를 읽는 `TryParseEntry`에서도 `\0` 포함 줄을 거부하도록 `Save`와 대칭화했습니다.
+- `ChartConversion.cs`: `ResolveDifficulty`에서 `int` 범위를 넘는 끝 숫자(예: `hwa999999999999999999999.bms`)가 "숫자가 없다"가 아니라 "1-6 난이도 범위 밖" 경고로 안내되도록 보강했습니다.
+- `tools/smoke/run.py`: `time.monotonic()` 단조 시계 적용, `pid()`/`taskkill` 타임아웃 및 `OSError`/`SubprocessError` 격리, 이전 `Latest.log` 삭제 실패 시 오판(거짓 PASS) 방지 중단, `--timeout <= 0` 검증, `filter_summary_lines` 순수 헬퍼 분리를 적용했습니다.
+
+### 테스트 · 문서
+- `UNBEATABLE.Tests`: 파서 대소문자/비대상 분기·빈 헤더, 캐시 `\0` 로드 거부·사용자 파일 폴더 보존, 끝 숫자 `int` 오버플로 경고, 중복 커버 후보, 정렬 생략/홀드 정렬, `ReplaceFileAtomically` 신규 이동, `LegacyTextDecoder` 경계, `BmsTiming` 외삽 테스트 10건을 추가했습니다(총 217개 통과).
+- `tools/smoke/test_run.py`: `filter_summary_lines`, `VERDICT_RE`, `pid()` 파싱·예외 처리 테스트 3건을 추가했습니다(총 8개 통과, 게임 미실행).
+- `AGENTS.md`, `docs/handover/*`: 테스트 수(217개 + Python 8개) 및 최신 검증 상태를 동기화했습니다.
+
 ## [0.7.1] - 2027-01-02
 
 플레이 동작은 그대로이며, 10회차 풀코스 리팩토링·예외 격리·최적화·테스트 보강·문서 동기화 버전입니다. (오프라인 빌드·단위 테스트 검증, 이번 회차 실기 게임 실행 점검은 미실시)
