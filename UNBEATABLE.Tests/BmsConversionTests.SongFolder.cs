@@ -255,4 +255,31 @@ public sealed partial class BmsConversionTests
         Assert.Equal("SongA", UnbeatableExporter.GetFolderName(Path.Combine(_tempDir, "SongA") + Path.DirectorySeparatorChar));
         Assert.Equal("SongB", UnbeatableExporter.GetFolderName(Path.Combine(_tempDir, "SongB") + Path.AltDirectorySeparatorChar));
     }
+
+    [Fact]
+    public void FindStageCover_InvalidSongDirChars_ReturnsNullWithoutThrowing()
+    {
+        Assert.Null(ChartConversion.FindStageCover("bad\0dir", new[] { "cover.png" }));
+    }
+
+    [Fact]
+    public void SelectAudioFile_BreaksTiesByExtensionRankAndSkipsNullEntries()
+    {
+        Assert.Equal("bgm.ogg", ChartConversion.SelectAudioFile(new[] { null, "   ", "bgm.wav", "bgm.mp3", "bgm.ogg" }));
+        Assert.Equal("bgm.mp3", ChartConversion.SelectAudioFile(new[] { "bgm.wav", "bgm.mp3" }));
+        Assert.Null(ChartConversion.SelectAudioFile(Array.Empty<string>()));
+    }
+
+    [Theory]
+    [InlineData("hwa0.bms")]
+    [InlineData("hwa7.bms")]
+    public void ResolveDifficulty_OutOfRangeTrailingNumbersFallBackWithWarning(string filename)
+    {
+        string warning = null;
+        string actual = ChartConversion.ResolveDifficulty(Path.Combine(_tempDir, filename), "RangeTest", msg => warning = msg);
+
+        Assert.Equal(ChartConversion.FallbackDifficulty, actual);
+        Assert.NotNull(warning);
+        Assert.Contains("outside the 1-6 difficulty range", warning);
+    }
 }

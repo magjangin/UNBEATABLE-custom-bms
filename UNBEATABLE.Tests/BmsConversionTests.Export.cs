@@ -359,4 +359,26 @@ public sealed partial class BmsConversionTests
         UnbeatableExporter.TryDeleteTempFile(tmpPath);
         Assert.False(File.Exists(tmpPath));
     }
+
+    [Fact]
+    public void Export_DirectCall_SkipsInvalidHeightIndexAndHoldEndBeforeStart()
+    {
+        var chart = new BmsChart { Title = "HeightAndHoldGuard", Artist = "Tester", InitialBpm = 120 };
+        var timing = new BmsTiming(chart);
+        var notes = new List<OutNote>
+        {
+            new() { TimeMs = 100.0, HeightIndex = -1, SideIndex = 0 },
+            new() { TimeMs = 200.0, HeightIndex = 3, SideIndex = 0 },
+            new() { TimeMs = 300.0, HeightIndex = 0, SideIndex = 0, IsHoldType = true, EndTimeMs = 250.0 },
+            new() { TimeMs = 400.0, HeightIndex = 0, SideIndex = 0, IsHoldType = false, EndTimeMs = null },
+        };
+
+        string outDir = Path.Combine(_tempDir, "HeightAndHoldGuardSong");
+        UnbeatableExporter.Export(chart, timing, notes, null, outDir, "music.ogg", "Hard", "Tester");
+
+        string[] lines = File.ReadAllLines(Path.Combine(outDir, "Hard.txt"));
+        string[] hitObjects = lines[(Array.IndexOf(lines, "[HitObjects]") + 1)..];
+        var onlyLine = Assert.Single(hitObjects);
+        Assert.StartsWith("200,192,400,1,0,", onlyLine);
+    }
 }
