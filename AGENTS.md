@@ -36,7 +36,7 @@ UNBEATABLE 커스텀 BMS 로더 MelonLoader 모드(`v0.7.0`, `net472`), 독립 C
 - **MelonLoader 모드 빌드 (`net472`):**
   `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" "UNBEATABLE custom mode\UNBEATABLE custom mode.csproj" /p:Configuration=Release /t:Build /v:minimal /nologo`
   (다른 경로 지정: `/p:GameDir="D:\Games\UNBEATABLE"`)
-- **무인 실기 점검 (약 1분 30초, 무음, 종료 코드 `0` = 통과):** `python tools/smoke/run.py --dll "UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll"` — 모드 설정 `SmokeTest`를 켜고 게임을 띄워 모드 안의 `SmokeTest.cs`가 변환 곡을 플레이하고 노트가 나오는지 보게 한 뒤, 게임을 끄고 설정을 되돌린다. `v0.7.0`부터 모드에 들어 있으며 그 전 DLL에는 없다.
+- **무인 실기 점검 (약 1분 30초, 무음, 종료 코드 `0` = 통과):** `python tools/smoke/run.py --dll "UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll"` — 모드 설정 `SmokeTest`를 켜고 게임을 띄워 모드 안의 `SmokeTest.cs`가 변환 곡을 플레이하고 노트가 나오는지 보게 한 뒤, 게임을 끄고 설정을 되돌린다. `v0.7.0`부터 모드에 들어 있으며 그 전 DLL에는 없다. `v0.7.0`은 2027-01-02 PASS(변환곡 99노트, 12초 재생).
 - **로컬 배포 경로:** `UNBEATABLE custom mode\bin\Release\UNBEATABLE custom mode.dll` → `H:\steam\steamapps\common\UNBEATABLE\Mods\` (게임 DLL·`.pdb` 제외)
 
 ## 상세 문서 라우팅 (docs/handover/)
