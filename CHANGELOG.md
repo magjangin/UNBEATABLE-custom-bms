@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.3] - 2027-01-02
+
+플레이 동작은 그대로입니다.
+
+### 리팩토링 · 최적화
+- 664줄이던 `ChartConversion.cs`를 차트 변환 로직(`ChartConversion.cs`, 406줄)과 파일·폴더·에셋 도우미(`ChartConversion.Files.cs`, 265줄)로 나눴습니다(공개 API 동일).
+- `HwaSongLoader.ConvertOne`의 캐시 적중 확인에서 기존 `.txt` 파일명 집합을 재사용하고, `SyncCover`·`SyncOptionalMedia`의 오래된 미디어 삭제 로직을 `RemoveStaleMediaIfExists`로 통합했습니다.
+- `ChartConversion.CopyIfChanged`와 `HwaCacheStore.TryDelete`에서 중복 `File.Exists` 호출을 단일 `FileInfo` 조회로 줄였습니다.
+- `BmsParser.cs`의 `MaxInitialReadBufferBytes` 위에 잘못 놓여 있던 XML 주석(`info.txt` 언급 포함)을 `ReadAllBytesShared`로 옮기고 현재 용도에 맞게 정리했습니다.
+
+### 수정
+- `BmsToUnbeatable` CLI의 `--difficulty " auto "`처럼 앞뒤 공백이 붙은 `auto` 값도 `TryNormalizeDifficulty`와 동일하게 트리밍하여 인식하도록 수정했습니다.
+
+### 확인
+- xUnit 단위 시험 188개 통과, CLI Release 빌드(`-warnaserror`) 경고·오류 0개, MelonLoader 모드(`net472`) Release 빌드 성공. Build ID `27282936` 일치 확인.
+
 ## [0.6.2] - 2027-01-02
 
 플레이 동작은 그대로입니다.

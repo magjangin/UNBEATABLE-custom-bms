@@ -195,9 +195,12 @@ public static class HwaCacheStore
     {
         try
         {
-            ChartConversion.ClearReadOnly(path);
-            if (File.Exists(path))
-                File.Delete(path);
+            if (string.IsNullOrWhiteSpace(path)) return true;
+            var info = new FileInfo(path);
+            if (!info.Exists) return true;
+            if (info.IsReadOnly)
+                info.IsReadOnly = false;
+            info.Delete();
             return true;
         }
         catch (Exception ex)
