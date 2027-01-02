@@ -19,12 +19,26 @@ import time
 
 EXE, APP_ID, MOD_DLL = 'UNBEATABLE.exe', 2240620, 'UNBEATABLE custom mode.dll'
 SECTION = '[UNBEATABLE_Custom_Mode]'
+VERDICT_RE = re.compile(r'\[SmokeTest\] (PASS|FAIL)')
+SUMMARY_MARKERS = ('[SmokeTest]', 'Custom Mode v', 'HwaSongLoader', 'Exception')
 
 
 def pid():
-    out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {EXE}', '/FO', 'CSV', '/NH'], capture_output=True).stdout
+    try:
+        out = subprocess.run(
+            ['tasklist', '/FI', f'IMAGENAME eq {EXE}', '/FO', 'CSV', '/NH'],
+            capture_output=True,
+            timeout=10,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
     m = re.search(rb'^"[^"]+","(\d+)"', out, re.M)
     return int(m[1]) if m else None
+
+
+def filter_summary_lines(text, limit=12):
+    lines = [x for x in text.splitlines() if any(marker in x for marker in SUMMARY_MARKERS)]
+    return lines[-limit:] if limit > 0 else lines
 
 
 def switch_on(text):
@@ -46,11 +60,13 @@ def main():
     p.add_argument('--dll', type=pathlib.Path, help='Mods 에 넣고 시험할 모드 DLL (생략하면 지금 설치된 것)')
     p.add_argument('--timeout', type=int, default=240)
     a = p.parse_args()
+    if a.timeout <= 0:
+        p.error('--timeout 은 1 이상이어야 합니다.')
     if pid():
         sys.exit('게임이 이미 실행 중입니다. 끄고 다시 실행하세요.')
     config, log = a.game / 'UserData' / 'MelonPreferences.cfg', a.game / 'MelonLoader' / 'Latest.log'
     saved = config.read_bytes() if config.exists() else None
-    game, seen, started = None, '', time.time()
+    game, seen, started = None, '', time.monotonic()
     try:
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(switch_on((saved or b'').decode('utf-8-sig')), encoding='utf-8', newline='\n')
@@ -58,9 +74,12 @@ def main():
             mods_dir = a.game / 'Mods'
             mods_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(a.dll, mods_dir / MOD_DLL)
-        log.unlink(missing_ok=True)
+        try:
+            log.unlink(missing_ok=True)
+        except OSError as ex:
+            sys.exit(f'이전 로그를 지울 수 없습니다: {ex}')
         os.startfile(f'steam://rungameid/{APP_ID}')
-        while time.time() - started < a.timeout and not re.search(r'\[SmokeTest\] (PASS|FAIL)', seen):
+        while time.monotonic() - started < a.timeout and not VERDICT_RE.search(seen):
             time.sleep(1)
             now = pid()
             if game and not now:
@@ -73,7 +92,10 @@ def main():
                     pass
     finally:
         if game and pid() == game:
-            subprocess.run(['taskkill', '/F', '/PID', str(game)], capture_output=True)
+            try:
+                subprocess.run(['taskkill', '/F', '/PID', str(game)], capture_output=True, timeout=15)
+            except (OSError, subprocess.SubprocessError):
+                pass
             for _ in range(20):
                 if not pid():
                     break
@@ -82,8 +104,8 @@ def main():
             config.unlink(missing_ok=True)
         else:
             config.write_bytes(saved)
-    lines = [x for x in seen.splitlines() if '[SmokeTest]' in x or 'Custom Mode v' in x or 'HwaSongLoader' in x or 'Exception' in x]
-    print('\n'.join(lines[-12:]) or '모드 로그가 없습니다.')
+    lines = filter_summary_lines(seen)
+    print('\n'.join(lines) or '모드 로그가 없습니다.')
     if '[SmokeTest] PASS' not in seen:
         sys.exit('FAIL 스모크가 PASS 까지 가지 못했습니다.')
 
