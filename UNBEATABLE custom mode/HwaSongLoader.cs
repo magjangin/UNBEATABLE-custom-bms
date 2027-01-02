@@ -409,8 +409,8 @@ public static class HwaSongLoader
         string stageCover = ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
             TryCopyOptionalMedia(stageCover, coverDest, songName, HwaCacheStore.CoverFileName, logger);
-        else if (File.Exists(coverDest) && TryDeleteFile(coverDest, songName, $"stale '{HwaCacheStore.CoverFileName}'", logger))
-            logger.Msg($"'{songName}': removed stale '{HwaCacheStore.CoverFileName}' - source file was removed.");
+        else
+            RemoveStaleMediaIfExists(coverDest, HwaCacheStore.CoverFileName, songName, logger);
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
@@ -418,14 +418,15 @@ public static class HwaSongLoader
         string src = Path.Combine(songDir, fileName);
         string dest = Path.Combine(outDir, fileName);
         if (File.Exists(src))
-        {
             TryCopyOptionalMedia(src, dest, songName, fileName, logger);
-        }
-        else if (File.Exists(dest))
-        {
-            if (TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
-                logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
-        }
+        else
+            RemoveStaleMediaIfExists(dest, fileName, songName, logger);
+    }
+
+    private static void RemoveStaleMediaIfExists(string dest, string fileName, string songName, MelonLogger.Instance logger)
+    {
+        if (File.Exists(dest) && TryDeleteFile(dest, songName, $"stale '{fileName}'", logger))
+            logger.Msg($"'{songName}': removed stale '{fileName}' - source file was removed.");
     }
 
     private static void TryCopyOptionalMedia(string src, string dest, string songName, string fileName, MelonLogger.Instance logger)

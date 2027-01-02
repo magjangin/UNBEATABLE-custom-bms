@@ -232,12 +232,9 @@ public static partial class ChartConversion
             return false;
 
         var srcInfo = new FileInfo(src);
-        if (File.Exists(dest))
-        {
-            var destInfo = new FileInfo(dest);
-            if (srcInfo.Length == destInfo.Length && srcInfo.LastWriteTimeUtc == destInfo.LastWriteTimeUtc)
-                return false;
-        }
+        var destInfo = new FileInfo(dest);
+        if (destInfo.Exists && srcInfo.Length == destInfo.Length && srcInfo.LastWriteTimeUtc == destInfo.LastWriteTimeUtc)
+            return false;
 
         // Copy via a shared read stream into a temp file and atomically replace so an open audio/image
         // editor does not cause sharing violations and an interrupted copy never leaves a partial file.
