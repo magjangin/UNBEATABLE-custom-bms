@@ -206,7 +206,7 @@ static bool TryResolveDifficulty(CliOptions options, out string difficulty)
         difficulty = null;
         return false;
     }
-    if (options.DifficultyArg.Equals("auto", StringComparison.OrdinalIgnoreCase))
+    if (options.DifficultyArg.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase))
     {
         difficulty = ChartConversion.ResolveDifficulty(options.BmsPath, options.SongFolderName, LogWarn);
         return true;

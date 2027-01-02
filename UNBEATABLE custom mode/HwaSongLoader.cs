@@ -184,9 +184,10 @@ public static class HwaSongLoader
         string[] existingOutFiles = Directory.Exists(outDir) ? Directory.GetFiles(outDir) : Array.Empty<string>();
 
         var cache = HwaCacheStore.Load(outDir, ModMetadata.CacheFormatVersion, msg => logger.Warning($"'{songName}': {msg}"));
+        var existingTxtNames = cache.Count > 0 ? CollectExistingTxtFileNames(existingOutFiles) : null;
         var charts = new SongCharts();
         foreach (var bmsPath in bmsPaths)
-            ConvertChart(bmsPath, songName, outDir, audioFileName, cache, charts, stats, logger);
+            ConvertChart(bmsPath, songName, outDir, audioFileName, cache, existingTxtNames, charts, stats, logger);
 
         if (charts.Claimed.Count == 0)
         {
@@ -201,6 +202,18 @@ public static class HwaSongLoader
         }
 
         SyncSongOutputs(songDir, outDir, songName, audioPath, audioFileName, existingOutFiles, charts, logger);
+    }
+
+    private static HashSet<string> CollectExistingTxtFileNames(string[] existingOutFiles)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < existingOutFiles.Length; i++)
+        {
+            string fileName = Path.GetFileName(existingOutFiles[i]);
+            if (fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                names.Add(fileName);
+        }
+        return names;
     }
 
     private static List<string> CollectSortedBmsFiles(string[] songFiles)
@@ -274,7 +287,7 @@ public static class HwaSongLoader
     }
 
     private static void ConvertChart(string bmsPath, string songName, string outDir, string audioFileName,
-        Dictionary<string, HwaCacheEntry> cache, SongCharts charts, ConversionStats stats, MelonLogger.Instance logger)
+        Dictionary<string, HwaCacheEntry> cache, HashSet<string> existingTxtNames, SongCharts charts, ConversionStats stats, MelonLogger.Instance logger)
     {
         string bmsName = Path.GetFileName(bmsPath);
         string difficulty = null;
@@ -288,14 +301,14 @@ public static class HwaSongLoader
             }
 
             var bmsInfo = new FileInfo(bmsPath);
-            if (IsCacheHit(cache, difficulty, bmsName, bmsInfo, audioFileName, outDir, out var cached))
+            if (IsCacheHit(cache, difficulty, bmsName, bmsInfo, audioFileName, existingTxtNames, out var cached))
             {
                 charts.Claim(cached);
                 stats.CachedCharts++;
                 return;
             }
 
-            var chart = ExportChart(bmsPath, songName, outDir, audioFileName, difficulty, logger);
+            var chart = ExportChart(bmsPath, bmsName, songName, outDir, audioFileName, difficulty, logger);
             if (chart == null)
             {
                 charts.Preserved.Add(difficulty);
@@ -329,7 +342,7 @@ public static class HwaSongLoader
         string bmsName,
         FileInfo bmsInfo,
         string audioFileName,
-        string outDir,
+        HashSet<string> existingTxtNames,
         out HwaCacheEntry cached)
     {
         return cache.TryGetValue(difficulty, out cached) &&
@@ -337,13 +350,13 @@ public static class HwaSongLoader
             cached.BmsLength == bmsInfo.Length &&
             cached.BmsLastWriteUtcTicks == bmsInfo.LastWriteTimeUtc.Ticks &&
             string.Equals(cached.AudioFileName, audioFileName, StringComparison.OrdinalIgnoreCase) &&
-            File.Exists(Path.Combine(outDir, difficulty + ".txt"));
+            existingTxtNames != null &&
+            existingTxtNames.Contains(difficulty + ".txt");
     }
 
     /// <summary>Writes one BMS as "&lt;difficulty&gt;.txt". Returns null (nothing written) when it has no playable notes.</summary>
-    private static BmsChart ExportChart(string bmsPath, string songName, string outDir, string audioFileName, string difficulty, MelonLogger.Instance logger)
+    private static BmsChart ExportChart(string bmsPath, string bmsName, string songName, string outDir, string audioFileName, string difficulty, MelonLogger.Instance logger)
     {
-        string bmsName = Path.GetFileName(bmsPath);
         int warnings = 0;
         void LogChartWarning(string message)
         {
@@ -385,13 +398,19 @@ public static class HwaSongLoader
     /// </summary>
     private static void SyncCover(string songDir, string outDir, string songName, SongCharts charts, MelonLogger.Instance logger)
     {
-        string stageCover = File.Exists(Path.Combine(songDir, HwaCacheStore.CoverFileName))
-            ? null
-            : ChartConversion.FindStageCover(songDir, charts.StageCovers);
+        string coverSrc = Path.Combine(songDir, HwaCacheStore.CoverFileName);
+        string coverDest = Path.Combine(outDir, HwaCacheStore.CoverFileName);
+        if (File.Exists(coverSrc))
+        {
+            TryCopyOptionalMedia(coverSrc, coverDest, songName, HwaCacheStore.CoverFileName, logger);
+            return;
+        }
+
+        string stageCover = ChartConversion.FindStageCover(songDir, charts.StageCovers);
         if (stageCover != null)
-            TryCopyOptionalMedia(stageCover, Path.Combine(outDir, HwaCacheStore.CoverFileName), songName, HwaCacheStore.CoverFileName, logger);
-        else
-            SyncOptionalMedia(songDir, outDir, HwaCacheStore.CoverFileName, songName, logger);
+            TryCopyOptionalMedia(stageCover, coverDest, songName, HwaCacheStore.CoverFileName, logger);
+        else if (File.Exists(coverDest) && TryDeleteFile(coverDest, songName, $"stale '{HwaCacheStore.CoverFileName}'", logger))
+            logger.Msg($"'{songName}': removed stale '{HwaCacheStore.CoverFileName}' - source file was removed.");
     }
 
     private static void SyncOptionalMedia(string songDir, string outDir, string fileName, string songName, MelonLogger.Instance logger)
